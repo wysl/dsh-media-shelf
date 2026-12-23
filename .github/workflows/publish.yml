@@ -6,10 +6,12 @@
 #   provider           GitHub Actions
 #   repository         wysl/dsh-media-shelf
 #   workflow filename  publish.yml
-#   allowed actions    npm publish (and npm stage publish is always allowed)
+#   allowed actions    npm stage publish is always allowed
 #
 # The first version was published manually with the maintainer's npm login;
 # after the package existed, the Trusted Publisher binding was added on npm.
+# CI stages every new version with OIDC; a maintainer approves it with 2FA on
+# npmjs.com (Staged Packages) before it goes live.
 
 name: Publish
 
@@ -81,28 +83,21 @@ jobs:
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Publish to npm (OIDC)
+      - name: Stage publish to npm (OIDC)
         id: npm_publish
         if: steps.published.outputs.exists != 'true'
         continue-on-error: true
         run: |
           set +e
-          npm publish --access public 2>&1 | tee /tmp/npm-publish.log
+          npm stage publish --access public 2>&1 | tee /tmp/npm-publish.log
           STATUS=${PIPESTATUS[0]}
           echo "status=$STATUS" >> "$GITHUB_OUTPUT"
           exit "$STATUS"
 
       # Surface npm's error message as a public check-run annotation when the
       # publish fails, so the failure can be diagnosed without downloading logs.
-      - name: Report npm publish failure
+      - name: Report npm stage publish failure
         if: steps.npm_publish.outcome == 'failure'
         run: |
-          node -e "const fs=require('fs');let t=fs.readFileSync('/tmp/npm-publish.log','utf8');t=t.replace(/%/g,'%25').replace(/\r/g,'%0D').replace(/\n/g,'%0A');console.log('::error title=npm publish failed::'+t.slice(-1800));"
+          node -e "const fs=require('fs');let t=fs.readFileSync('/tmp/npm-publish.log','utf8');t=t.replace(/%/g,'%25').replace(/\r/g,'%0D').replace(/\n/g,'%0A');console.log('::error title=npm stage publish failed::'+t.slice(-1800));"
           exit 1
-
-      - name: Show npm publish output
-        if: always()
-        run: |
-          if [ -f /tmp/npm-publish.log ]; then
-            node -e "const fs=require('fs');let t=fs.readFileSync('/tmp/npm-publish.log','utf8');t=t.replace(/%/g,'%25').replace(/\r/g,'%0D').replace(/\n/g,'%0A');console.log('::notice title=npm publish output::'+t.slice(-2500));"
-          fi
