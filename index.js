@@ -20,7 +20,7 @@ import { QnapFileStationClient } from './lib/qnap.js';
 
 export const name = 'dsh-media-shelf';
 
-const VERSION = '0.1.0';
+const VERSION = '0.1.1';
 const API_PREFIX = '/plugins/dsh-media-shelf/api';
 const SECRET_SCOPE = 'dsh-media-shelf';
 const EMBY_TIMEOUT_MS = 15000;

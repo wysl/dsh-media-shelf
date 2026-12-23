@@ -1,4 +1,4 @@
-/* dsh-media-shelf 0.1.0 — Client half (no build step, no external runtime imports). */
+/* dsh-media-shelf 0.1.1 — Client half (no build step, no external runtime imports). */
 window.__ModuleLoader__.load({
   id: 'dsh-media-shelf',
   factory(require) {
