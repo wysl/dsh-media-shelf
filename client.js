@@ -1,6 +1,6 @@
 /* dsh-media-shelf 0.1.1 — Client half (no build step, no external runtime imports). */
 window.__ModuleLoader__.load({
-  id: 'dsh-media-shelf',
+  id: '@wysl/dsh-media-shelf',
   factory(require) {
     const React = require('react');
     const h = React.createElement;
@@ -1463,7 +1463,7 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      name: 'dsh-media-shelf',
+      name: '@wysl/dsh-media-shelf',
       inject: ['slots', 'locale'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, DICT), 'dsh-media-shelf: locale');
@@ -1473,7 +1473,7 @@ window.__ModuleLoader__.load({
         ctx.slots.inject('plugins.bundle.config', () => {
           const disposer = ctx.slots.register({
             name: 'plugins.bundle.config',
-            key: 'dsh-media-shelf',
+            key: '@wysl/dsh-media-shelf',
             locale: NS,
           }, (props) => props.view === 'summary'
             ? t('summary')

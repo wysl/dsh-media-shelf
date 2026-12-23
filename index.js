@@ -24,7 +24,7 @@ import {
   validateBackup,
 } from './lib/backup.js';
 
-export const name = 'dsh-media-shelf';
+export const name = '@wysl/dsh-media-shelf';
 
 const VERSION = '0.1.1';
 const API_PREFIX = '/plugins/dsh-media-shelf/api';

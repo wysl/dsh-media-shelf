@@ -2,4 +2,4 @@
 # the `emby` / `jackett` agent tools; its client half adds the settings page.
 - insert:
     - id: dsh-media-shelf
-      name: dsh-media-shelf
+      name: '@wysl/dsh-media-shelf'
