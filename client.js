@@ -4,7 +4,7 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react');
     const h = React.createElement;
-    const { useState, useEffect } = React;
+    const { useState, useEffect, useRef } = React;
 
     const NS = 'settings.mediaShelf';
     const API_BASE = 'plugins/dsh-media-shelf/api';
@@ -124,6 +124,21 @@ window.__ModuleLoader__.load({
         qnapTesting: '正在连接…',
         qnapSaved: '已保存文件管理配置。',
         qnapTestSuccess: '连接成功：发现 {count} 个共享文件夹。',
+        backupTitle: '配置备份与恢复',
+        backupHint: '导出全部连接配置与凭据（包含 API Key 和密码，请妥善保管）；导入会完整覆盖当前配置，缺少字段或格式不匹配时不会导入任何内容。',
+        backupExport: '导出配置',
+        backupExporting: '正在导出…',
+        backupImport: '导入配置',
+        backupImporting: '正在导入…',
+        backupExportSuccess: '已导出全部配置与凭据，请妥善保管备份文件。',
+        backupExportFailed: '导出失败：后台返回的数据不完整。',
+        backupReadFailed: '无法读取备份文件，请选择有效的 JSON 文件。',
+        backupTooLarge: '备份文件过大（上限 512 KB）。',
+        backupInvalidJson: '无法读取备份文件：不是有效的 JSON。',
+        backupImportConfirm: '导入将覆盖当前全部配置与凭据，且不可撤销。确定继续吗？',
+        backupImportCancelled: '已取消导入。',
+        backupImportSuccess: '导入成功：全部配置与凭据已恢复。',
+        backupImportFailed: '导入失败：后台返回的数据不完整。',
       },
       en: {
         nav: 'Media shelf',
@@ -222,6 +237,21 @@ window.__ModuleLoader__.load({
         qnapTesting: 'Connecting…',
         qnapSaved: 'File manager configuration saved.',
         qnapTestSuccess: 'Connected: found {count} shared folders.',
+        backupTitle: 'Configuration backup and restore',
+        backupHint: 'Export all connection settings and credentials (includes API keys and passwords; keep the file safe). Import fully replaces the current configuration; missing fields or a format mismatch reject the whole import.',
+        backupExport: 'Export configuration',
+        backupExporting: 'Exporting…',
+        backupImport: 'Import configuration',
+        backupImporting: 'Importing…',
+        backupExportSuccess: 'All settings and credentials were exported. Keep the backup file safe.',
+        backupExportFailed: 'Export failed: the backend returned incomplete data.',
+        backupReadFailed: 'Could not read the backup file. Choose a valid JSON file.',
+        backupTooLarge: 'The backup file is too large (512 KB maximum).',
+        backupInvalidJson: 'Could not read the backup file: invalid JSON.',
+        backupImportConfirm: 'Importing replaces all current settings and credentials and cannot be undone. Continue?',
+        backupImportCancelled: 'Import cancelled.',
+        backupImportSuccess: 'Import complete: all settings and credentials were restored.',
+        backupImportFailed: 'Import failed: the backend returned incomplete data.',
       },
     };
 
@@ -327,6 +357,12 @@ window.__ModuleLoader__.load({
       '.dms-btn:disabled{opacity:.55;cursor:not-allowed}',
       '.dms-btn--primary{background:var(--dsw-alias-brand-primary);color:var(--dsw-alias-bg-base);border-color:var(--dsw-alias-brand-primary)}',
       '.dms-btn--primary:hover:not(:disabled){background:color-mix(in srgb,var(--dsw-alias-brand-primary) 86%,var(--dsw-alias-label-secondary));border-color:transparent}',
+      '.dms-backupBar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;border-radius:12px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1)}',
+      '.dms-backupText{flex:1 1 260px;min-width:0}',
+      '.dms-backupTitle{font-size:13px;font-weight:600;line-height:1.45}',
+      '.dms-backupHint{margin-top:2px;font-size:11.5px;line-height:1.55;color:var(--dsw-alias-label-secondary)}',
+      '.dms-backupActions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
+      '.dms-backupFeedback{margin-top:-6px}',
       '.dms-spinner{width:12px;height:12px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;display:inline-block;flex:none;animation:dms-spin .7s linear infinite}',
       '@keyframes dms-spin{to{transform:rotate(360deg)}}',
       '.dms-feedback{display:flex;align-items:flex-start;gap:7px;margin-top:12px;padding:8px 10px;border-radius:9px;font-size:12.5px;line-height:1.55;overflow-wrap:anywhere;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-2)}',
@@ -422,6 +458,18 @@ window.__ModuleLoader__.load({
         h('circle', { cx: 12, cy: 12, r: 9 }),
         h('path', { d: 'M12 11v5.2' }),
         h('circle', { cx: 12, cy: 7.8, r: 0.8, fill: 'currentColor', stroke: 'none' })
+      );
+    }
+
+    function ExportIcon({ size = 15 }) {
+      return svg({ width: size, height: size, viewBox: '0 0 24 24' },
+        h('path', { d: 'M12 15V3m0 0L8 7m4-4 4 4M5 21h14' })
+      );
+    }
+
+    function ImportIcon({ size = 15 }) {
+      return svg({ width: size, height: size, viewBox: '0 0 24 24' },
+        h('path', { d: 'M12 3v12m0 0-4-4m4 4 4-4M5 21h14' })
       );
     }
 
@@ -1267,6 +1315,10 @@ window.__ModuleLoader__.load({
       const [status, setStatus] = useState(null);
       const [loading, setLoading] = useState(true);
       const [loadError, setLoadError] = useState(null);
+      const [backupBusy, setBackupBusy] = useState(null);
+      const [backupFeedback, setBackupFeedback] = useState(null);
+      const [formRevision, setFormRevision] = useState(0);
+      const fileInputRef = useRef(null);
 
       async function load() {
         setLoading(true);
@@ -1283,6 +1335,76 @@ window.__ModuleLoader__.load({
 
       useEffect(() => { load(); }, []);
 
+      function backupFileName() {
+        const now = new Date();
+        const pad = (value) => String(value).padStart(2, '0');
+        return `dsh-media-shelf-backup-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}.json`;
+      }
+
+      async function handleExport() {
+        if (backupBusy) return;
+        setBackupBusy('export');
+        setBackupFeedback(null);
+        try {
+          const data = await apiRequest('/config/export', { method: 'POST', body: {} });
+          if (!data || !data.backup || typeof data.backup !== 'object') throw new Error(t('backupExportFailed'));
+          const blob = new Blob([JSON.stringify(data.backup, null, 2)], { type: 'application/json;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = backupFileName();
+          link.style.display = 'none';
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          setBackupFeedback({ kind: 'success', text: t('backupExportSuccess') });
+        } catch (error) {
+          setBackupFeedback({ kind: 'error', text: error?.message || t('backupExportFailed') });
+        } finally {
+          setBackupBusy(null);
+        }
+      }
+
+      async function handleImportFile(event) {
+        const input = event.target;
+        const file = input.files && input.files[0];
+        if (!file) return;
+        setBackupFeedback(null);
+        try {
+          if (file.size > 512 * 1024) {
+            setBackupFeedback({ kind: 'error', text: t('backupTooLarge') });
+            return;
+          }
+          let parsed;
+          try {
+            parsed = JSON.parse(await file.text());
+          } catch {
+            setBackupFeedback({ kind: 'error', text: t('backupInvalidJson') });
+            return;
+          }
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            setBackupFeedback({ kind: 'error', text: t('backupInvalidJson') });
+            return;
+          }
+          if (typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm(t('backupImportConfirm'))) {
+            setBackupFeedback({ kind: 'info', text: t('backupImportCancelled') });
+            return;
+          }
+          setBackupBusy('import');
+          const data = await apiRequest('/config/import', { method: 'POST', body: { backup: parsed } });
+          if (!data || !data.status) throw new Error(t('backupImportFailed'));
+          setStatus(data.status);
+          setFormRevision((value) => value + 1);
+          setBackupFeedback({ kind: 'success', text: t('backupImportSuccess') });
+        } catch (error) {
+          setBackupFeedback({ kind: 'error', text: error?.message || t('backupReadFailed') });
+        } finally {
+          setBackupBusy(null);
+          if (input) input.value = '';
+        }
+      }
+
       return h(React.Fragment, null,
         h('style', { dangerouslySetInnerHTML: { __html: CSS } }),
         h('div', { className: 'dms-root' },
@@ -1295,10 +1417,46 @@ window.__ModuleLoader__.load({
                   h('button', { type: 'button', className: 'dms-btn', onClick: load }, t('retry'))
                 )
               : h(React.Fragment, null,
-                  h(JackettCard, { status, t, onStatus: setStatus }),
-                  h(QbittorrentCard, { status, t, onStatus: setStatus }),
-                  h(EmbyCard, { status, t, onStatus: setStatus }),
-                  h(QnapFilesCard, { status, t, onStatus: setStatus })
+                  h('div', { className: 'dms-backupBar' },
+                    h('div', { className: 'dms-backupText' },
+                      h('div', { className: 'dms-backupTitle' }, t('backupTitle')),
+                      h('div', { className: 'dms-backupHint' }, t('backupHint'))
+                    ),
+                    h('div', { className: 'dms-backupActions' },
+                      h('button', {
+                        type: 'button',
+                        className: 'dms-btn',
+                        onClick: handleExport,
+                        disabled: backupBusy !== null,
+                      },
+                        backupBusy === 'export' ? h(Spinner) : h(ExportIcon, { size: 15 }),
+                        backupBusy === 'export' ? t('backupExporting') : t('backupExport')
+                      ),
+                      h('button', {
+                        type: 'button',
+                        className: 'dms-btn',
+                        onClick: () => { if (fileInputRef.current) fileInputRef.current.click(); },
+                        disabled: backupBusy !== null,
+                      },
+                        backupBusy === 'import' ? h(Spinner) : h(ImportIcon, { size: 15 }),
+                        backupBusy === 'import' ? t('backupImporting') : t('backupImport')
+                      ),
+                      h('input', {
+                        ref: fileInputRef,
+                        type: 'file',
+                        accept: '.json,application/json',
+                        style: { display: 'none' },
+                        tabIndex: -1,
+                        'aria-hidden': true,
+                        onChange: handleImportFile,
+                      })
+                    )
+                  ),
+                  backupFeedback ? h('div', { className: 'dms-backupFeedback' }, h(Feedback, { feedback: backupFeedback })) : null,
+                  h(JackettCard, { key: `jackett:${formRevision}`, status, t, onStatus: setStatus }),
+                  h(QbittorrentCard, { key: `qbittorrent:${formRevision}`, status, t, onStatus: setStatus }),
+                  h(EmbyCard, { key: `emby:${formRevision}`, status, t, onStatus: setStatus }),
+                  h(QnapFilesCard, { key: `qnap:${formRevision}`, status, t, onStatus: setStatus })
                 )
         )
       );

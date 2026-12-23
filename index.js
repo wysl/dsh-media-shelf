@@ -17,6 +17,12 @@ import {
 } from './lib/indexer-categories.js';
 import { QbittorrentClient } from './lib/qbittorrent.js';
 import { QnapFileStationClient } from './lib/qnap.js';
+import {
+  BACKUP_FORMAT,
+  BACKUP_SCHEMA_VERSION,
+  BACKUP_SECRET_KEYS,
+  validateBackup,
+} from './lib/backup.js';
 
 export const name = 'dsh-media-shelf';
 
@@ -237,6 +243,22 @@ export function apply(ctx, config) {
     await credentials.deleteRecord(secretKey(service));
   }
 
+  /** Read a credential for backup/rollback, failing loudly instead of silently exporting "". */
+  async function readSecretRecord(service) {
+    const credentials = ctx.get?.('credentials');
+    if (!credentials || typeof credentials.readRecord !== 'function') {
+      throw new ShelfError('凭据服务不可用，无法读取完整配置', 'CREDENTIALS_UNAVAILABLE', 503);
+    }
+    let record;
+    try {
+      record = await credentials.readRecord(secretKey(service));
+    } catch {
+      throw new ShelfError(`读取 ${service} 凭据失败，未导出或导入任何配置`, 'CREDENTIALS_READ_FAILED', 503);
+    }
+    if (!record || record.kind !== 'api-key' || typeof record.key !== 'string') return '';
+    return record.key;
+  }
+
   // ------------------------------------------------------------------
   // Persistence: non-secret fields live in this plugin's own config row,
   // written through DSH's config editor (which validates and recomposes).
@@ -255,50 +277,100 @@ export function apply(ctx, config) {
     }
   }
 
-  async function buildStatus() {
-    const embyUrl = readString(config, 'embyUrl');
-    const jackettUrl = readString(config, 'jackettUrl');
-    const jackettIndexers = readStringArray(config, 'jackettIndexers');
-    const jackettIndexerMeta = readIndexerMetadata(config).filter((entry) => jackettIndexers.includes(entry.id));
-    const qbUrl = readString(config, 'qbUrl');
-    const qbUsername = readString(config, 'qbUsername');
-    const qnapUrl = readString(config, 'qnapUrl');
-    const qnapUsername = readString(config, 'qnapUsername');
-    const embyKey = await getSecret('emby');
-    const jackettKey = await getSecret('jackett');
-    const qbPassword = await getSecret('qbittorrent', { preserveWhitespace: true });
-    const qnapPassword = await getSecret('qnap', { preserveWhitespace: true });
+  function statusFrom(sourceConfig, hasSecret) {
+    const embyUrl = readString(sourceConfig, 'embyUrl');
+    const jackettUrl = readString(sourceConfig, 'jackettUrl');
+    const jackettIndexers = readStringArray(sourceConfig, 'jackettIndexers');
+    const jackettIndexerMeta = readIndexerMetadata(sourceConfig).filter((entry) => jackettIndexers.includes(entry.id));
+    const qbUrl = readString(sourceConfig, 'qbUrl');
+    const qbUsername = readString(sourceConfig, 'qbUsername');
+    const qnapUrl = readString(sourceConfig, 'qnapUrl');
+    const qnapUsername = readString(sourceConfig, 'qnapUsername');
     return {
       ok: true,
       version: VERSION,
       emby: {
         url: embyUrl,
-        hasKey: embyKey !== '',
-        configured: embyUrl !== '' && embyKey !== '',
+        hasKey: hasSecret.emby === true,
+        configured: embyUrl !== '' && hasSecret.emby === true,
       },
       jackett: {
         url: jackettUrl,
-        hasKey: jackettKey !== '',
-        configured: jackettUrl !== '' && jackettKey !== '',
+        hasKey: hasSecret.jackett === true,
+        configured: jackettUrl !== '' && hasSecret.jackett === true,
         indexers: jackettIndexers,
         indexerMeta: jackettIndexerMeta,
         indexerGroups: buildIndexerGroups(jackettIndexerMeta),
-        selectedIndexers: readSelectedIndexers(config),
+        selectedIndexers: readSelectedIndexers(sourceConfig),
       },
       qbittorrent: {
         url: qbUrl,
         username: qbUsername,
-        hasPassword: qbPassword !== '',
-        configured: qbUrl !== '' && qbUsername !== '' && qbPassword !== '',
-        version: readString(config, 'qbVersion'),
-        webapiVersion: readString(config, 'qbWebapiVersion'),
-        defaultSavePath: readString(config, 'qbDefaultSavePath'),
+        hasPassword: hasSecret.qbittorrent === true,
+        configured: qbUrl !== '' && qbUsername !== '' && hasSecret.qbittorrent === true,
+        version: readString(sourceConfig, 'qbVersion'),
+        webapiVersion: readString(sourceConfig, 'qbWebapiVersion'),
+        defaultSavePath: readString(sourceConfig, 'qbDefaultSavePath'),
       },
       qnap: {
         url: qnapUrl,
         username: qnapUsername,
-        hasPassword: qnapPassword !== '',
-        configured: qnapUrl !== '' && qnapUsername !== '' && qnapPassword !== '',
+        hasPassword: hasSecret.qnap === true,
+        configured: qnapUrl !== '' && qnapUsername !== '' && hasSecret.qnap === true,
+      },
+    };
+  }
+
+  async function buildStatus() {
+    const embyKey = await getSecret('emby');
+    const jackettKey = await getSecret('jackett');
+    const qbPassword = await getSecret('qbittorrent', { preserveWhitespace: true });
+    const qnapPassword = await getSecret('qnap', { preserveWhitespace: true });
+    return statusFrom(config, {
+      emby: embyKey !== '',
+      jackett: jackettKey !== '',
+      qbittorrent: qbPassword !== '',
+      qnap: qnapPassword !== '',
+    });
+  }
+
+  async function buildBackup() {
+    const exportUrl = (key) => {
+      const value = readString(config, key);
+      return value === '' ? '' : normalizeBaseUrl(value);
+    };
+    const indexers = normalizeIndexerList(readStringArray(config, 'jackettIndexers')).filter((id) => id !== 'all');
+    const selectedIndexers = readSelectedIndexers(config);
+    for (const id of selectedIndexers) {
+      if (id !== 'all' && !indexers.includes(id)) indexers.push(id);
+    }
+    const indexerMeta = readSavedIndexerMetadata(config).filter((entry) => indexers.includes(entry.id));
+    const rawSecrets = {};
+    for (const service of BACKUP_SECRET_KEYS) rawSecrets[service] = await readSecretRecord(service);
+    return {
+      format: BACKUP_FORMAT,
+      schemaVersion: BACKUP_SCHEMA_VERSION,
+      pluginVersion: VERSION,
+      exportedAt: new Date().toISOString(),
+      config: {
+        embyUrl: exportUrl('embyUrl'),
+        jackettUrl: exportUrl('jackettUrl'),
+        jackettIndexers: indexers,
+        jackettSelectedIndexers: selectedIndexers,
+        jackettIndexerMeta: indexerMeta,
+        qbUrl: exportUrl('qbUrl'),
+        qbUsername: readString(config, 'qbUsername'),
+        qbVersion: readString(config, 'qbVersion'),
+        qbWebapiVersion: readString(config, 'qbWebapiVersion'),
+        qbDefaultSavePath: readString(config, 'qbDefaultSavePath'),
+        qnapUrl: exportUrl('qnapUrl'),
+        qnapUsername: readString(config, 'qnapUsername'),
+      },
+      secrets: {
+        emby: (rawSecrets.emby || '').trim(),
+        jackett: (rawSecrets.jackett || '').trim(),
+        qbittorrent: rawSecrets.qbittorrent || '',
+        qnap: rawSecrets.qnap || '',
       },
     };
   }
@@ -561,6 +633,61 @@ export function apply(ctx, config) {
         qbittorrent: current.qbittorrent,
         qnap: { url, username, hasPassword, configured: url !== '' && username !== '' && hasPassword },
       });
+    }
+
+    if (sub === 'config/export' && method === 'POST') {
+      const backup = await buildBackup();
+      return sendJson(res, 200, { ok: true, backup });
+    }
+
+    if (sub === 'config/import' && method === 'POST') {
+      const body = await readJsonBody(req);
+      // Validate the entire backup before touching credentials or config.
+      const validated = validateBackup(body.backup);
+      const editor = ctx.get?.('configEditor');
+      const entry = ctx.fiber?.entry;
+      if (!editor || typeof editor.edit !== 'function' || entry === undefined) {
+        throw new ShelfError('配置服务不可用，无法导入配置', 'SETTINGS_UNAVAILABLE', 503);
+      }
+      const credentials = ctx.get?.('credentials');
+      if (!credentials || typeof credentials.modifyRecord !== 'function' || typeof credentials.deleteRecord !== 'function') {
+        throw new ShelfError('凭据服务不可用，无法导入配置', 'CREDENTIALS_UNAVAILABLE', 503);
+      }
+
+      // Snapshot for rollback if a later write fails. Nothing has been changed yet.
+      const previousSecrets = {};
+      for (const service of BACKUP_SECRET_KEYS) previousSecrets[service] = await readSecretRecord(service);
+
+      const written = [];
+      try {
+        for (const service of BACKUP_SECRET_KEYS) {
+          const nextValue = validated.secrets[service];
+          if (nextValue === '') await credentials.deleteRecord(secretKey(service));
+          else await credentials.modifyRecord(secretKey(service), async () => ({ kind: 'api-key', key: nextValue }));
+          written.push(service);
+        }
+        await editor.edit(entry, (current) => ({ ...current, ...validated.config }));
+      } catch {
+        for (const service of written.reverse()) {
+          try {
+            const previous = previousSecrets[service];
+            if (previous === '') await credentials.deleteRecord(secretKey(service));
+            else await credentials.modifyRecord(secretKey(service), async () => ({ kind: 'api-key', key: previous }));
+          } catch {
+            // Best-effort rollback; the original failure is reported below.
+          }
+        }
+        throw new ShelfError('导入失败：写入配置时出错，已尝试恢复原有凭据', 'IMPORT_FAILED', 500);
+      }
+
+      const mergedConfig = { ...(unwrap(config) || {}), ...validated.config };
+      const status = statusFrom(mergedConfig, {
+        emby: validated.secrets.emby !== '',
+        jackett: validated.secrets.jackett !== '',
+        qbittorrent: validated.secrets.qbittorrent !== '',
+        qnap: validated.secrets.qnap !== '',
+      });
+      return sendJson(res, 200, { ok: true, imported: true, status });
     }
 
     throw new ShelfError('接口不存在', 'NOT_FOUND', 404);
