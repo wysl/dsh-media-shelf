@@ -99,3 +99,10 @@ jobs:
         run: |
           node -e "const fs=require('fs');let t=fs.readFileSync('/tmp/npm-publish.log','utf8');t=t.replace(/%/g,'%25').replace(/\r/g,'%0D').replace(/\n/g,'%0A');console.log('::error title=npm publish failed::'+t.slice(-1800));"
           exit 1
+
+      - name: Show npm publish output
+        if: always()
+        run: |
+          if [ -f /tmp/npm-publish.log ]; then
+            node -e "const fs=require('fs');let t=fs.readFileSync('/tmp/npm-publish.log','utf8');t=t.replace(/%/g,'%25').replace(/\r/g,'%0D').replace(/\n/g,'%0A');console.log('::notice title=npm publish output::'+t.slice(-2500));"
+          fi
