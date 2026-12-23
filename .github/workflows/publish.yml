@@ -79,5 +79,20 @@ jobs:
           fi
 
       - name: Publish to npm (OIDC)
+        id: npm_publish
         if: steps.published.outputs.exists != 'true'
-        run: npm publish --access public
+        continue-on-error: true
+        run: |
+          set +e
+          npm publish --access public 2>&1 | tee /tmp/npm-publish.log
+          STATUS=${PIPESTATUS[0]}
+          echo "status=$STATUS" >> "$GITHUB_OUTPUT"
+          exit "$STATUS"
+
+      # Surface npm's error message as a public check-run annotation when the
+      # publish fails, so the failure can be diagnosed without downloading logs.
+      - name: Report npm publish failure
+        if: steps.npm_publish.outcome == 'failure'
+        run: |
+          node -e "const fs=require('fs');let t=fs.readFileSync('/tmp/npm-publish.log','utf8');t=t.replace(/%/g,'%25').replace(/\r/g,'%0D').replace(/\n/g,'%0A');console.log('::error title=npm publish failed::'+t.slice(-1800));"
+          exit 1
