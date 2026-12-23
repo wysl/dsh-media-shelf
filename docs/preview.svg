@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300">
+  <defs>
+    <linearGradient id="dmsPreviewBg" x1="0" y1="0" x2="640" y2="300" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0d1b2e"/>
+      <stop offset="0.55" stop-color="#122a45"/>
+      <stop offset="1" stop-color="#18213c"/>
+    </linearGradient>
+    <linearGradient id="dmsPreviewTv" x1="56" y1="54" x2="286" y2="194" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#115e67"/>
+      <stop offset="1" stop-color="#0e3447"/>
+    </linearGradient>
+    <linearGradient id="dmsPreviewPlay" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5eead4"/>
+      <stop offset="1" stop-color="#2bb8a8"/>
+    </linearGradient>
+    <linearGradient id="dmsPreviewSearch" x1="340" y1="62" x2="588" y2="238" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1c3655" stop-opacity="0.92"/>
+      <stop offset="1" stop-color="#141f38" stop-opacity="0.92"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="8" y="8" width="624" height="284" rx="28" fill="url(#dmsPreviewBg)"/>
+  <circle cx="602" cy="46" r="92" fill="#61a8ff" opacity="0.07"/>
+  <circle cx="66" cy="270" r="110" fill="#2dd4bf" opacity="0.06"/>
+
+  <!-- Media screen -->
+  <rect x="56" y="54" width="230" height="140" rx="20" fill="url(#dmsPreviewTv)" stroke="#5eead4" stroke-opacity="0.55" stroke-width="2"/>
+  <rect x="72" y="70" width="198" height="108" rx="12" fill="#081827" opacity="0.42"/>
+  <circle cx="171" cy="124" r="30" fill="url(#dmsPreviewPlay)"/>
+  <path d="M164 111 L187 124 L164 137 Z" fill="#06212b"/>
+  <rect x="86" y="166" width="64" height="4" rx="2" fill="#c7f9ef" opacity="0.58"/>
+  <rect x="86" y="156" width="32" height="4" rx="2" fill="#c7f9ef" opacity="0.32"/>
+  <path d="M140 259h62" stroke="#5eead4" stroke-opacity="0.55" stroke-width="5" stroke-linecap="round"/>
+  <path d="M156 223l15 22 15-22" fill="none" stroke="#5eead4" stroke-opacity="0.7" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Media shelf -->
+  <rect x="47" y="220" width="248" height="9" rx="4.5" fill="#67e8d7" opacity="0.7"/>
+  <rect x="64" y="232" width="22" height="39" rx="5" fill="#fb7185"/>
+  <rect x="92" y="228" width="22" height="43" rx="5" fill="#fbbf24"/>
+  <rect x="120" y="234" width="20" height="37" rx="5" fill="#7dd3fc"/>
+  <rect x="146" y="228" width="24" height="43" rx="5" fill="#a78bfa"/>
+  <rect x="176" y="236" width="20" height="35" rx="5" fill="#34d399"/>
+  <rect x="221" y="232" width="28" height="39" rx="7" fill="none" stroke="#67e8d7" stroke-opacity="0.65" stroke-width="3"/>
+  <path d="M229 246 h12 M229 253 h8 M229 260 h10" stroke="#a5f3ec" stroke-opacity="0.7" stroke-width="2.6" stroke-linecap="round"/>
+
+  <!-- Search results panel -->
+  <rect x="340" y="62" width="248" height="176" rx="22" fill="url(#dmsPreviewSearch)" stroke="#93c5fd" stroke-opacity="0.28" stroke-width="1.5"/>
+  <rect x="358" y="82" width="212" height="38" rx="19" fill="#0a1628" opacity="0.72" stroke="#60a5fa" stroke-opacity="0.55" stroke-width="1.5"/>
+  <circle cx="384" cy="100" r="8" fill="none" stroke="#93c5fd" stroke-width="3.2"/>
+  <path d="M390 106l7 7" stroke="#93c5fd" stroke-width="3.2" stroke-linecap="round"/>
+  <rect x="408" y="97" width="60" height="6" rx="3" fill="#dbeafe" opacity="0.86"/>
+  <circle cx="550" cy="101" r="4" fill="#34d399"/>
+  <circle cx="538" cy="101" r="4" fill="#fbbf24"/>
+
+  <!-- Result rows -->
+  <g>
+    <rect x="358" y="134" width="212" height="28" rx="9" fill="#dbeafe" opacity="0.08"/>
+    <rect x="368" y="142" width="12" height="12" rx="3.5" fill="#fbbf24"/>
+    <rect x="388" y="145" width="96" height="6" rx="3" fill="#e2e8f0" opacity="0.82"/>
+    <rect x="532" y="144" width="28" height="8" rx="4" fill="#34d399" opacity="0.72"/>
+  </g>
+  <g>
+    <rect x="358" y="170" width="212" height="28" rx="9" fill="#dbeafe" opacity="0.13"/>
+    <rect x="368" y="178" width="12" height="12" rx="3.5" fill="#60a5fa"/>
+    <rect x="388" y="181" width="116" height="6" rx="3" fill="#f1f5f9" opacity="0.94"/>
+    <rect x="532" y="180" width="28" height="8" rx="4" fill="#fbbf24" opacity="0.85"/>
+  </g>
+  <g>
+    <rect x="358" y="206" width="212" height="28" rx="9" fill="#dbeafe" opacity="0.08"/>
+    <rect x="368" y="214" width="12" height="12" rx="3.5" fill="#fb7185"/>
+    <rect x="388" y="217" width="84" height="6" rx="3" fill="#e2e8f0" opacity="0.78"/>
+    <rect x="532" y="216" width="28" height="8" rx="4" fill="#34d399" opacity="0.66"/>
+  </g>
+
+  <!-- Connector between the two services -->
+  <path d="M304 150 C316 150 318 132 330 132" fill="none" stroke="#67e8d7" stroke-opacity="0.65" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 9"/>
+  <circle cx="318" cy="150" r="4" fill="#67e8d7" opacity="0.9"/>
+  <circle cx="331" cy="132" r="4" fill="#93c5fd" opacity="0.9"/>
+</svg>

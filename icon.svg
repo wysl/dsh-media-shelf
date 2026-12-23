@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36">
+  <defs>
+    <linearGradient id="dmsShelfBody" x1="7" y1="6" x2="29" y2="30" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3b6fe8"/>
+      <stop offset="1" stop-color="#2452b8"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="5.5" width="24" height="25" rx="6" fill="url(#dmsShelfBody)"/>
+  <path d="M9.2 17.6h17.6" stroke="#ffffff" stroke-opacity=".9" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="M15.1 10.4l5.6 3.05-5.6 3.05z" fill="#ffffff"/>
+  <rect x="11" y="20.7" width="3.1" height="6.1" rx="1.1" fill="#7ee0b3"/>
+  <rect x="16.45" y="20.7" width="3.1" height="6.1" rx="1.1" fill="#ffd166"/>
+  <rect x="21.9" y="20.7" width="3.1" height="6.1" rx="1.1" fill="#f99bc1"/>
+</svg>

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Media shelf",
+    "detail": "docs/DETAIL.md",
+    "description": "Prerequisite tools: Jackett (indexer; API key and configured indexers required), qBittorrent (downloader; Web UI enabled with username/password login), Emby (media server; server URL and API key required), and QNAP File Station (file manager; QTS address, username and password required, with the File Station app enabled). The plugin connects to these tools through their APIs and does not include them. Open Plugins → Media shelf and use the plugin detail page to configure each connection and test it; no Settings page is added. After a successful Jackett test, each indexer's Description and Torznab capabilities are read, and indexers are grouped by content type (the same indexer may belong to several categories). Once saved, agents automatically receive the jackett, qbittorrent, emby and qnap_files tools: search trackers through Jackett Torznab and inspect indexer categories; inspect qBittorrent tasks, transfer status, and the default save path, and add magnet links or pause, resume, and delete tasks; search the Emby library, inspect sessions, control playback, and refresh libraries; list/search files, create folders, rename, move, copy and delete files through the QNAP File Station API. API keys and passwords are stored in the local DSH credential store and are never echoed in the UI, configuration, or tool results."
+  }
+}
