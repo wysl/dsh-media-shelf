@@ -2,15 +2,15 @@
 #
 # No npm token or NPM_TOKEN secret is used: GitHub's short-lived OIDC identity
 # is exchanged for npm publish permission. Configure the trusted publisher on
-# npmjs.com for package `dsh-media-shelf`:
+# npmjs.com for package `@wysl/dsh-media-shelf`:
 #   provider           GitHub Actions
 #   repository         wysl/dsh-media-shelf
 #   workflow filename  publish.yml
 #   allowed actions    npm stage publish is always allowed
 #
-# `npm stage publish` also works for a package that does not exist yet (npm
-# creates a 0.0.0-stage placeholder). A maintainer must approve the staged
-# version on npmjs.com with 2FA before dsh-media-shelf@0.1.0 goes live.
+# First publish is done manually with a maintainer npm login, because the
+# package settings page (and therefore Trusted Publisher binding) only exists
+# after the package has been created on npm.
 
 name: Publish
 
@@ -57,7 +57,7 @@ jobs:
         run: |
           NAME="$(node --input-type=module -e "import fs from 'node:fs'; console.log(JSON.parse(fs.readFileSync('package.json', 'utf8')).name)")"
           VERSION="$(node --input-type=module -e "import fs from 'node:fs'; console.log(JSON.parse(fs.readFileSync('package.json', 'utf8')).version)")"
-          test "$NAME" = "dsh-media-shelf"
+          test "$NAME" = "@wysl/dsh-media-shelf"
           echo "publishing $NAME@$VERSION"
 
       - name: Verify the release tag matches package.json
@@ -75,7 +75,7 @@ jobs:
         id: published
         run: |
           VERSION="$(node --input-type=module -e "import fs from 'node:fs'; console.log(JSON.parse(fs.readFileSync('package.json', 'utf8')).version)")"
-          if npm view "dsh-media-shelf@$VERSION" version >/dev/null 2>&1; then
+          if npm view "@wysl/dsh-media-shelf@$VERSION" version >/dev/null 2>&1; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
             echo "version $VERSION already on npm; skipping publish"
           else
