@@ -41,8 +41,14 @@ jobs:
           VERSION="$(node --input-type=module -e "import fs from 'node:fs'; console.log(JSON.parse(fs.readFileSync('package.json', 'utf8')).version)")"
           TAG="${GITHUB_REF_NAME}"
           ASSET="dsh-media-shelf-${VERSION}.zip"
+          NOTES=".github/release-notes/${TAG}.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$ASSET" --clobber
+            if [ -f "$NOTES" ]; then
+              gh release edit "$TAG" --notes-file "$NOTES"
+            fi
+          elif [ -f "$NOTES" ]; then
+            gh release create "$TAG" "$ASSET" --title "v${VERSION}" --notes-file "$NOTES"
           else
             gh release create "$TAG" "$ASSET" --title "v${VERSION}" --generate-notes
           fi
