@@ -1,4 +1,6 @@
 node_modules/
+dist/
+dsh-media-shelf-*.zip
 .DS_Store
 Thumbs.db
 *.log

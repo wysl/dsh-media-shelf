@@ -38,6 +38,8 @@ dsh plugin --profile desktop add link:./dsh-media-shelf
 3. Jackett 测试并保存后，索引器会按分类显示在「默认索引器」下；多选具体索引器并保存，即作为 Agent 的默认搜索范围。`all` 与具体索引器互斥。旧配置首次使用分类功能时重新测试并保存一次即可。
 4. 打开任意会话即可使用 `jackett`、`qbittorrent`、`emby`、`qnap_files`。
 
+也可以从 GitHub Releases 下载 `dsh-media-shelf-<version>.zip`，解压后按上述方式链接该目录。
+
 ## Agent 工具
 
 | 工具 | 常用 action |
@@ -54,4 +56,5 @@ dsh plugin --profile desktop add link:./dsh-media-shelf
 - Host 入口 [index.js](index.js)；Client 入口 [client.js](client.js)（无需构建，React 由 DSH 提供）。
 - 客户端：[lib/emby.js](lib/emby.js)、[lib/jackett.js](lib/jackett.js)、[lib/indexer-categories.js](lib/indexer-categories.js)、[lib/qbittorrent.js](lib/qbittorrent.js)、[lib/qnap.js](lib/qnap.js)、[lib/xml.js](lib/xml.js)。
 - 运行测试：`node --test test/*.test.mjs`（零外部依赖，全部使用本地 mock 服务）。
+- CI 在 `main` 的 push / PR 上运行测试；推送 `v*` 标签会触发 Release 工作流，自动测试、打包 zip 并创建 GitHub Release。
 - 插件详情页说明位于 [docs/DETAIL.md](docs/DETAIL.md)。
