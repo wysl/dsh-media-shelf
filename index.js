@@ -27,7 +27,7 @@ import {
 
 export const name = '@wysl/dsh-media-shelf';
 
-const VERSION = '0.1.3';
+const VERSION = '0.1.4';
 const API_PREFIX = '/plugins/dsh-media-shelf/api';
 const SECRET_SCOPE = 'dsh-media-shelf';
 const EMBY_TIMEOUT_MS = 15000;
