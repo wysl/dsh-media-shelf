@@ -29,7 +29,7 @@ window.__ModuleLoader__.load({
     const DICT = {
       zh: {
         nav: '影音架',
-        summary: '索引器、下载器、媒体服务器与文件管理接入配置',
+        summary: '索引器、下载器、媒体服务器、文件管理与 MDCx 刮削接入配置',
         loading: '正在读取配置…',
         loadFailed: '读取配置失败',
         retry: '重试',
@@ -156,7 +156,7 @@ window.__ModuleLoader__.load({
       },
       en: {
         nav: 'Media shelf',
-        summary: 'Indexer, downloader, media server and file manager connection settings',
+        summary: 'Indexer, downloader, media server, file manager and MDCx scraping settings',
         loading: 'Loading configuration…',
         loadFailed: 'Could not load configuration',
         retry: 'Retry',
