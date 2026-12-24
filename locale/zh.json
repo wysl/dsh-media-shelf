@@ -2,6 +2,6 @@
   "meta": {
     "title": "影音架",
     "detail": "docs/DETAIL.md",
-    "description": "前置条件（以下软件均需自行安装、完成配置并保持运行，且 DSH 主机必须能访问对应地址）：Jackett（索引器，提供根地址与 API Key，并至少配置一个索引器）、qBittorrent（下载器，开启 Web UI，提供根地址、用户名与密码）、Emby（媒体服务器，提供根地址与 API Key）、QNAP File Station（文件管理，启用 File Station 应用，提供 QTS 管理地址、用户名与密码）、MDCx（无头刮削服务端，部署并运行 FastAPI 服务端而非旧版 GUI/noVNC，提供根地址与 API Key，并已在 MDCx 内配置媒体目录、下载器、数据源与输出/整理规则，/media 需在允许访问的目录内）。插件仅通过 HTTP API / WebSocket 调用这些服务，不包含它们本身。打开「插件 → 影音架」插件详情页即可可视化配置并测试连接，不会出现在设置列表中。Jackett 测试后会读取每个索引器的 Description 与 Torznab 分类能力并自动归类（同一索引器可属于多个分类）。配置完成后自动向 Agent 提供 jackett、qbittorrent、emby、qnap_files 与 mdcx 工具：用 Jackett Torznab 搜索种子并查看索引器分类；查看 qBittorrent 任务、传输状态与默认存储目录，并可添加磁力链接、暂停、继续或删除任务；搜索 Emby 媒体库、查看会话、远程控制播放与刷新媒体库；通过 QNAP File Station API 列出/搜索文件、新建目录、重命名、移动、复制与删除；通过 MDCx HTTP API 浏览 /media、查看脱敏配置摘要与自定义站点、确认后触发全量/单文件刮削并订阅 WebSocket 日志/进度。API Key 与密码保存在 DSH 本机凭据库，不会在界面、配置或工具返回值中回显。"
+    "description": "统一接入 Jackett（索引器）、qBittorrent（下载器）、Emby（媒体服务器）、QNAP File Station（文件管理）与 MDCx（无头刮削），提供配置备份/恢复与 Agent 工具。以上服务需自行安装、完成配置并保持运行，且 DSH 主机可访问。MDCx 请自部署无头 FastAPI 镜像容器 wysl12/mdcx-server:220250909-r3（容器端口 8000，非旧版 GUI/noVNC），准备根地址与 API Key，并配置好 /media。打开「插件 → 影音架」详情页可查看分项前置条件、部署说明与可视化配置。"
   }
 }

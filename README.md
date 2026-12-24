@@ -22,9 +22,11 @@
 | 下载器 | qBittorrent | 启用 Web UI，准备根地址、用户名与密码 |
 | 媒体服务器 | Emby | 准备服务器根地址与 API Key |
 | 文件管理 | QNAP File Station | 启用 File Station，准备 QTS 地址、用户名与密码 |
-| 刮削服务 | MDCx | 部署并运行 MDCx 无头 **FastAPI 服务端**（不是旧版 GUI/noVNC），准备服务根地址与 API Key；已在 MDCx 内配置媒体目录、下载器、数据源与输出/整理规则，且 `/media` 在允许访问的目录内 |
+| 刮削服务 | MDCx | 自部署无头 **FastAPI** 镜像容器 `wysl12/mdcx-server:220250909-r3`（容器端口 `8000`，不是旧版 GUI/noVNC），准备服务根地址与 API Key；已在 MDCx 内配置媒体目录、下载器、数据源与输出/整理规则，且 `/media` 在允许访问的目录内 |
 
 插件零外部依赖；以上软件均需自行安装、完成配置并保持运行，DSH 主机必须能访问对应地址。插件只通过 HTTP API / WebSocket 调用这些服务，不包含它们本身。
+
+MDCx 镜像由用户自行部署（Docker / Kubernetes 均可，例如把容器端口 `8000` 映射为宿主机的 `30892`），插件不负责拉起容器、也不包含镜像本身。部署后在 MDCx 内完成媒体目录、下载器、数据源与输出/整理规则配置，并在 DSH 影音架详情页的「MDCx 刮削」卡片中填写对外可访问的根地址与 API Key（不要带 `/api/v1` 后缀）。
 
 ## 安装与配置
 
@@ -39,7 +41,7 @@ dsh plugin --profile desktop add link:./dsh-media-shelf
 1. 打开 DSH 侧边栏「插件」→「影音架」。
 2. 展开对应卡片填写地址与凭据，建议先 **测试连接**，成功后 **保存**。
 3. Jackett 测试并保存后，索引器会按分类显示在「默认索引器」下；多选具体索引器并保存，即作为 Agent 的默认搜索范围。`all` 与具体索引器互斥。旧配置首次使用分类功能时重新测试并保存一次即可。
-4. MDCx 卡片填写无头 FastAPI 服务端根地址（例如 `http://192.168.10.120:30892`）与 API Key；点击「测试连接」成功后保存即可。测试会调用只读的 `/api/v1/ws/connections`，不会触发刮削或修改配置。
+4. MDCx 卡片填写无头 FastAPI 服务端根地址（例如 `http://192.168.10.120:30892`）与 API Key；点击「测试连接」成功后保存即可。测试会调用只读的 `/api/v1/ws/connections`，不会触发刮削或修改配置。部署镜像见上方「前置工具」。
 5. 打开任意会话即可使用 `jackett`、`qbittorrent`、`emby`、`qnap_files`、`mdcx`。
 
 也可以从 GitHub Releases 下载 `dsh-media-shelf-<version>.zip`，解压后按上述方式链接该目录。

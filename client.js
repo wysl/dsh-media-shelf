@@ -138,6 +138,27 @@ window.__ModuleLoader__.load({
         mdcxTesting: '正在测试…',
         mdcxSaved: '已保存 MDCx 配置。',
         mdcxTestSuccess: '连接成功：MDCx API 可用（当前 WebSocket 连接数：{count}）。',
+        prereqTitle: '前置条件',
+        prereqBadge: '使用前请先准备',
+        prereqHint: '以下软件均需自行安装、完成配置并保持运行，且 DSH 主机必须能访问对应地址；插件仅通过 API / WebSocket 调用，不包含这些服务端。',
+        prereqJackettName: 'Jackett',
+        prereqJackettRole: '索引器',
+        prereqJackettText: '运行 Jackett，提供根地址与 API Key，并至少配置一个索引器。',
+        prereqQbName: 'qBittorrent',
+        prereqQbRole: '下载器',
+        prereqQbText: '开启 Web UI，提供根地址、用户名与密码。',
+        prereqEmbyName: 'Emby',
+        prereqEmbyRole: '媒体服务器',
+        prereqEmbyText: '提供根地址与 API Key。',
+        prereqQnapName: 'QNAP File Station',
+        prereqQnapRole: '文件管理',
+        prereqQnapText: '启用 File Station 应用，提供 QTS 管理地址、用户名与密码。',
+        prereqMdcxName: 'MDCx',
+        prereqMdcxRole: '无头刮削服务端',
+        prereqMdcxImageLead: '自部署无头 FastAPI 镜像容器（非旧版 GUI/noVNC）：',
+        prereqMdcxImage: 'wysl12/mdcx-server:220250909-r3',
+        prereqMdcxPort: '容器端口 8000（例如映射到宿主机 30892:8000）。',
+        prereqMdcxRest: '提供根地址与 API Key，并已在 MDCx 内配置媒体目录、下载器、数据源与输出/整理规则；/media 需在允许访问的目录内。',
         backupTitle: '配置备份与恢复',
         backupHint: '导出全部连接配置与凭据（包含 API Key 和密码，请妥善保管）；导入会完整覆盖当前配置，缺少字段或格式不匹配时不会导入任何内容。',
         backupExport: '导出配置',
@@ -265,6 +286,27 @@ window.__ModuleLoader__.load({
         mdcxTesting: 'Testing…',
         mdcxSaved: 'MDCx configuration saved.',
         mdcxTestSuccess: 'Connected: MDCx API is reachable (active WebSocket connections: {count}).',
+        prereqTitle: 'Prerequisites',
+        prereqBadge: 'Prepare before use',
+        prereqHint: 'Each service must be installed, configured and kept running separately, and reachable from the DSH host. The plugin only calls them through APIs / WebSocket and does not include any server.',
+        prereqJackettName: 'Jackett',
+        prereqJackettRole: 'Indexer',
+        prereqJackettText: 'Run Jackett, provide its root URL and API key, and configure at least one indexer.',
+        prereqQbName: 'qBittorrent',
+        prereqQbRole: 'Downloader',
+        prereqQbText: 'Enable the Web UI and provide its root URL, username and password.',
+        prereqEmbyName: 'Emby',
+        prereqEmbyRole: 'Media server',
+        prereqEmbyText: 'Provide its root URL and API key.',
+        prereqQnapName: 'QNAP File Station',
+        prereqQnapRole: 'File manager',
+        prereqQnapText: 'Enable the File Station app and provide the QTS management URL, username and password.',
+        prereqMdcxName: 'MDCx',
+        prereqMdcxRole: 'Headless scraping server',
+        prereqMdcxImageLead: 'Self-host this headless FastAPI container image (not the legacy GUI/noVNC):',
+        prereqMdcxImage: 'wysl12/mdcx-server:220250909-r3',
+        prereqMdcxPort: 'Container port 8000 (for example mapped as host 30892:8000).',
+        prereqMdcxRest: 'Provide its root URL and API key, and configure the media directory, downloader, data sources and output/organization rules inside MDCx; /media must be inside its allowed directories.',
         backupTitle: 'Configuration backup and restore',
         backupHint: 'Export all connection settings and credentials (includes API keys and passwords; keep the file safe). Import fully replaces the current configuration; missing fields or a format mismatch reject the whole import.',
         backupExport: 'Export configuration',
@@ -386,6 +428,19 @@ window.__ModuleLoader__.load({
       '.dms-btn:disabled{opacity:.55;cursor:not-allowed}',
       '.dms-btn--primary{background:var(--dsw-alias-brand-primary);color:var(--dsw-alias-bg-base);border-color:var(--dsw-alias-brand-primary)}',
       '.dms-btn--primary:hover:not(:disabled){background:color-mix(in srgb,var(--dsw-alias-brand-primary) 86%,var(--dsw-alias-label-secondary));border-color:transparent}',
+      '.dms-prereq{background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l2);border-radius:14px;padding:15px 18px 16px}',
+      '.dms-prereqHead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
+      '.dms-prereqIcon{flex:none;display:inline-flex;color:var(--dsw-alias-label-secondary)}',
+      '.dms-prereqTitle{margin:0;font-size:14px;font-weight:600;line-height:1.45}',
+      '.dms-prereqBadge{display:inline-flex;align-items:center;padding:1px 8px;border-radius:999px;border:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-layer-2);font-size:11px;line-height:1.6}',
+      '.dms-prereqHint{margin:6px 0 0;font-size:12.5px;line-height:1.65;color:var(--dsw-alias-label-secondary)}',
+      '.dms-prereqList{display:flex;flex-direction:column;gap:7px;margin-top:12px}',
+      '.dms-prereqItem{display:grid;grid-template-columns:150px minmax(0,1fr);gap:12px;align-items:start;padding:8px 11px;border-radius:10px;background:var(--dsw-alias-bg-layer-2);font-size:12.5px;line-height:1.65}',
+      '.dms-prereqName{display:flex;flex-direction:column;gap:1px;min-width:0;font-weight:600;line-height:1.45}',
+      '.dms-prereqRole{font-size:11px;font-weight:400;color:var(--dsw-alias-label-secondary)}',
+      '.dms-prereqText{min-width:0;color:var(--dsw-alias-label-primary);overflow-wrap:anywhere}',
+      '.dms-code{font-family:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;font-size:11.5px;padding:1px 5px;margin:0 2px;border-radius:5px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);overflow-wrap:anywhere}',
+      '.dms-prereqLine{display:block}',
       '.dms-backupBar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;border-radius:12px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1)}',
       '.dms-backupText{flex:1 1 260px;min-width:0}',
       '.dms-backupTitle{font-size:13px;font-weight:600;line-height:1.45}',
@@ -405,6 +460,7 @@ window.__ModuleLoader__.load({
       '.dms-errorTitle{display:flex;align-items:center;gap:8px;font-weight:600;color:var(--dsw-alias-state-error-primary)}',
       '.dms-errorMsg{color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}',
       '@media (max-width:560px){.dms-card{padding:16px}.dms-version{display:none}.dms-status{margin-left:0}.dms-btn{flex:1 1 auto}}',
+      '@media (max-width:560px){.dms-prereq{padding:13px 14px}.dms-prereqItem{grid-template-columns:1fr;gap:3px}}',
       '@media (prefers-reduced-motion:reduce){.dms-spinner{animation:none}.dms-btn,.dms-input,.dms-select,.dms-chip,.dms-cardChevron{transition:none}}',
     ].join('\n');
 
@@ -1443,6 +1499,44 @@ window.__ModuleLoader__.load({
       );
     }
 
+    function PrerequisitesCard({ t }) {
+      const items = [
+        { key: 'Jackett', name: t('prereqJackettName'), role: t('prereqJackettRole'), text: t('prereqJackettText') },
+        { key: 'qBittorrent', name: t('prereqQbName'), role: t('prereqQbRole'), text: t('prereqQbText') },
+        { key: 'Emby', name: t('prereqEmbyName'), role: t('prereqEmbyRole'), text: t('prereqEmbyText') },
+        { key: 'QNAP', name: t('prereqQnapName'), role: t('prereqQnapRole'), text: t('prereqQnapText') },
+      ];
+      return h('section', { className: 'dms-prereq', 'aria-labelledby': 'dms-prereq-title' },
+        h('div', { className: 'dms-prereqHead' },
+          h('span', { className: 'dms-prereqIcon' }, h(InfoIcon, { size: 15 })),
+          h('h3', { id: 'dms-prereq-title', className: 'dms-prereqTitle' }, t('prereqTitle')),
+          h('span', { className: 'dms-prereqBadge' }, t('prereqBadge'))
+        ),
+        h('p', { className: 'dms-prereqHint' }, t('prereqHint')),
+        h('div', { className: 'dms-prereqList' },
+          items.map((item) => h('div', { className: 'dms-prereqItem', key: item.key },
+            h('div', { className: 'dms-prereqName' },
+              h('span', null, item.name),
+              h('span', { className: 'dms-prereqRole' }, item.role)
+            ),
+            h('div', { className: 'dms-prereqText' }, item.text)
+          )),
+          h('div', { className: 'dms-prereqItem', key: 'MDCx' },
+            h('div', { className: 'dms-prereqName' },
+              h('span', null, t('prereqMdcxName')),
+              h('span', { className: 'dms-prereqRole' }, t('prereqMdcxRole'))
+            ),
+            h('div', { className: 'dms-prereqText' },
+              h('span', { className: 'dms-prereqLine' }, t('prereqMdcxImageLead')),
+              h('span', { className: 'dms-prereqLine' }, h('code', { className: 'dms-code' }, t('prereqMdcxImage'))),
+              h('span', { className: 'dms-prereqLine' }, t('prereqMdcxPort')),
+              h('span', { className: 'dms-prereqLine' }, t('prereqMdcxRest'))
+            )
+          )
+        )
+      );
+    }
+
     function SettingsPage({ t }) {
       const [status, setStatus] = useState(null);
       const [loading, setLoading] = useState(true);
@@ -1549,6 +1643,7 @@ window.__ModuleLoader__.load({
                   h('button', { type: 'button', className: 'dms-btn', onClick: load }, t('retry'))
                 )
               : h(React.Fragment, null,
+                  h(PrerequisitesCard, { t }),
                   h('div', { className: 'dms-backupBar' },
                     h('div', { className: 'dms-backupText' },
                       h('div', { className: 'dms-backupTitle' }, t('backupTitle')),
