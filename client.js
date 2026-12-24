@@ -327,7 +327,14 @@ window.__ModuleLoader__.load({
 
     const CSS = [
       '.dms-root{box-sizing:border-box;width:100%;max-width:860px;margin:0 auto;padding:4px 0 28px;display:flex;flex-direction:column;gap:16px;color:var(--dsw-alias-label-primary);font-family:inherit;font-size:13px;line-height:1.5;text-align:left}',
-      'img[src*="bundle=dsh-media-shelf"][src*="path=preview.svg"]{display:block;margin-left:auto;margin-right:auto}',
+      // Center the preview image in the native plugin detail document. DSH wraps
+      // markdown images in an inline-block <button> inside a <p>, so centering the
+      // <img> alone is not enough: center the paragraph holding our image too.
+      // The bundle query parameter is URL-encoded after the scope rename
+      // (%40wysl%2Fdsh-media-shelf), so match on the stable name + preview path.
+      'img[src*="dsh-media-shelf" i][src*="path=preview.svg" i]{display:block;margin-left:auto;margin-right:auto}',
+      'p:has(> button > img[src*="dsh-media-shelf" i][src*="path=preview.svg" i]){text-align:center}',
+      'p:has(> button > img[src*="dsh-media-shelf" i][src*="path=preview.svg" i])>button{display:block;margin-left:auto;margin-right:auto}',
       '.dms-root *{box-sizing:border-box}',
       '.dms-version{flex:none;align-self:flex-start;margin-top:2px;padding:2px 8px;border-radius:999px;border:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);font-size:11.5px;line-height:1.6}',
       '.dms-card{background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l2);border-radius:14px;padding:18px 20px 20px}',
