@@ -1,6 +1,6 @@
 # dsh-media-shelf · 影音架
 
-把已有的 **Jackett**（索引器）、**qBittorrent**（下载器）、**Emby**（媒体服务器）与 **QNAP File Station**（文件管理）接入 DeepSeek Harness：在插件详情页可视化配置，并向 Agent 提供 `jackett`、`qbittorrent`、`emby`、`qnap_files` 四个工具。
+把已有的 **Jackett**（索引器）、**qBittorrent**（下载器）、**Emby**（媒体服务器）、**QNAP File Station**（文件管理）与 **MDCx**（无头刮削服务端）接入 DeepSeek Harness：在插件详情页可视化配置，并向 Agent 提供 `jackett`、`qbittorrent`、`emby`、`qnap_files`、`mdcx` 五个工具。
 
 ![影音架预览：媒体屏幕、书架与索引器搜索结果面板](docs/preview.svg)
 
@@ -10,7 +10,8 @@
 - **Jackett 分类汇总**：测试连接只调用 Torznab `t=indexers&configured=true`，读取每个索引器的标题、Description、语言、公开/私有与分类能力，并按内容汇总为分类标签：全部、动漫、电影、剧集 / 电视、音乐、书籍 / 漫画、游戏、软件 / 应用、成人、其他。同一索引器可出现在多个分类；点击卡片多选/取消，选中状态跨分类同步，已选项在顶部汇总，Description 直接显示在卡片中。
 - **按分类搜索**：Agent 可按 `group` 从默认索引器（或显式 `indexer`）中筛选对应分类后搜索；不传 `group` 则直接搜索所选索引器。
 - **其余连接**：qBittorrent 支持查看状态、任务管理与添加下载；Emby 支持媒体库搜索、会话控制与刷新；QNAP File Station 支持目录浏览、搜索、新建、重命名、移动、复制与删除。
-- **配置备份与恢复**：插件详情页顶部提供「导出配置」「导入配置」按钮，一次导出/恢复全部连接配置、索引器选择与凭据。导出文件包含 API Key 与密码，请妥善保管；导入前会校验全部字段与格式版本，任何字段缺失或不匹配都会拒绝整份备份，不修改现有配置。
+- **MDCx 无头刮削**：通过 FastAPI HTTP API 与 WebSocket 接入 MDCx 服务端，不依赖浏览器/VNC。Agent 可查看脱敏后的配置白名单摘要、浏览 `/media` 目录（仅开放 `/media` 及其子目录）、查看自定义站点地址、触发全量/单文件刮削（必须 `confirm=true`，仅表示任务已提交，不自动重试）以及订阅一段时间的 WebSocket 日志/进度事件。`update_config` 仅允许修改白名单字段，内部 GET 完整配置后整体 PUT，不对敏感字段做部分写入；API Key 与所有敏感配置不会出现在工具返回值、日志或界面中。
+- **配置备份与恢复**：插件详情页顶部提供「导出配置」「导入配置」按钮，一次导出/恢复全部连接配置（含 MDCx 地址）、索引器选择与凭据。导出文件包含 API Key 与密码，请妥善保管；导入前会校验全部字段与格式版本，任何字段缺失或不匹配都会拒绝整份备份，不修改现有配置。备份格式版本：`schemaVersion=2`。
 - **持久化与安全**：非敏感配置保存在插件自己的配置条目；API Key 与密码保存在 DSH 本机凭据库（`dsh-media-shelf/<service>`），不写入配置文件、界面或工具返回值。
 
 ## 前置工具
@@ -49,13 +50,14 @@ dsh plugin --profile desktop add link:./dsh-media-shelf
 | `qbittorrent` | `status`、`list`、`add`、`pause`、`resume`、`delete` |
 | `emby` | `search`、`item`、`sessions`、`pause` / `unpause` / `stop` / `next` / `previous` / `seek`、`refresh`、`users`、`views`、`items`、`seasons`、`episodes` |
 | `qnap_files` | `shares`、`list`、`search`、`stat`、`mkdir`、`rename`、`move`、`copy`、`delete` |
+| `mdcx` | `config`（脱敏白名单摘要）、`list`（`/media` 单层目录）、`sites`、`scrape`、`scrape_single`、`update_config`、`watch_events` |
 
 **Jackett 分类搜索**：`group` 可选 `anime`、`movies`、`tv`、`music`、`books`、`games`、`software`、`adult`、`other`。例如“帮我搜索动漫 Frieren”会调用 `search { query: "Frieren", group: "anime" }`：插件读取保存的分类元数据，在默认选择（或显式 `indexer`）中取属于动漫的索引器，再逐个搜索并合并。显式 `indexer` 与 `group` 取交集，`all + group` 会在所有可用索引器中按分类筛选；不传 `group` 则直接搜索默认选择中的所有具体索引器。未保存分类元数据的旧配置会自动读取一次 Jackett 索引器信息；无匹配时返回明确错误。Torznab `category` 参数仍用于索引器内的结果过滤。
 
 ## 开发与测试
 
 - Host 入口 [index.js](index.js)；Client 入口 [client.js](client.js)（无需构建，React 由 DSH 提供）。
-- 客户端：[lib/emby.js](lib/emby.js)、[lib/jackett.js](lib/jackett.js)、[lib/indexer-categories.js](lib/indexer-categories.js)、[lib/qbittorrent.js](lib/qbittorrent.js)、[lib/qnap.js](lib/qnap.js)、[lib/xml.js](lib/xml.js)；备份校验：[lib/backup.js](lib/backup.js)。
+- 客户端：[lib/emby.js](lib/emby.js)、[lib/jackett.js](lib/jackett.js)、[lib/indexer-categories.js](lib/indexer-categories.js)、[lib/qbittorrent.js](lib/qbittorrent.js)、[lib/qnap.js](lib/qnap.js)、[lib/mdcx.js](lib/mdcx.js)、[lib/xml.js](lib/xml.js)；备份校验：[lib/backup.js](lib/backup.js)。
 - 运行测试：`node --test test/*.test.mjs`（零外部依赖，全部使用本地 mock 服务）。
 - CI 在 `main` 的 push / PR 上运行测试；推送 `v*` 标签会触发 Release 工作流，自动测试、打包 zip 并创建 GitHub Release；Publish 工作流通过 npm Trusted Publishing（OIDC）暂存同版本到 npm，维护者在 npmjs 的 Staged Packages 中用 2FA 批准后上线。
 - 插件详情页说明位于 [docs/DETAIL.md](docs/DETAIL.md)。

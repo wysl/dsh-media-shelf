@@ -2,6 +2,6 @@
   "meta": {
     "title": "影音架",
     "detail": "docs/DETAIL.md",
-    "description": "前置工具：Jackett（索引器，需取得 API Key 并配置索引器）、qBittorrent（下载器，需开启 Web UI 并使用用户名与密码登录）、Emby（媒体服务器，需提供服务器地址与 API Key）、QNAP File Station（文件管理，需 QTS 管理地址、用户名与密码，File Station 应用已启用）。插件通过 API 连接这些工具，不包含它们本身。打开「插件 → 影音架」的插件详情页即可可视化配置并测试连接，不会出现在设置列表中。Jackett 连接测试后会读取每个索引器的 Description 与 Torznab 分类能力，按内容自动归类并汇总显示（同一索引器可属于多个分类）。配置完成后自动向 Agent 提供 jackett、qbittorrent、emby 与 qnap_files 工具：用 Jackett Torznab 搜索种子并查看索引器分类；查看 qBittorrent 任务、传输状态与默认存储目录，并可添加磁力链接、暂停、继续或删除任务；搜索 Emby 媒体库、查看会话、远程控制播放与刷新媒体库；通过 QNAP File Station API 列出/搜索文件、新建目录、重命名、移动、复制与删除。API Key 与密码保存在 DSH 本机凭据库，不会在界面、配置或工具返回值中回显。"
+    "description": "前置工具：Jackett（索引器，需取得 API Key 并配置索引器）、qBittorrent（下载器，需开启 Web UI 并使用用户名与密码登录）、Emby（媒体服务器，需提供服务器地址与 API Key）、QNAP File Station（文件管理，需 QTS 管理地址、用户名与密码，File Station 应用已启用）、MDCx（无头刮削服务端，需 FastAPI 服务地址与 API Key）。插件通过 API / WebSocket 连接这些工具，不包含它们本身。打开「插件 → 影音架」的插件详情页即可可视化配置并测试连接，不会出现在设置列表中。Jackett 连接测试后会读取每个索引器的 Description 与 Torznab 分类能力，按内容自动归类并汇总显示（同一索引器可属于多个分类）。配置完成后自动向 Agent 提供 jackett、qbittorrent、emby、qnap_files 与 mdcx 工具：用 Jackett Torznab 搜索种子并查看索引器分类；查看 qBittorrent 任务、传输状态与默认存储目录，并可添加磁力链接、暂停、继续或删除任务；搜索 Emby 媒体库、查看会话、远程控制播放与刷新媒体库；通过 QNAP File Station API 列出/搜索文件、新建目录、重命名、移动、复制与删除；通过 MDCx HTTP API 浏览 /media、查看脱敏配置摘要与自定义站点、确认后触发全量/单文件刮削并订阅 WebSocket 日志/进度。API Key 与密码保存在 DSH 本机凭据库，不会在界面、配置或工具返回值中回显。"
   }
 }

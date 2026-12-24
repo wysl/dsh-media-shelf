@@ -124,6 +124,20 @@ window.__ModuleLoader__.load({
         qnapTesting: '正在连接…',
         qnapSaved: '已保存文件管理配置。',
         qnapTestSuccess: '连接成功：发现 {count} 个共享文件夹。',
+        mdcxTitle: 'MDCx 刮削',
+        mdcxDesc: '前置工具：MDCx 无头服务端（FastAPI）· 浏览 /media、查看脱敏配置与站点地址、触发全量或单文件刮削、订阅 WebSocket 日志与进度。',
+        mdcxConfigured: '已配置',
+        mdcxUnconfigured: '未配置',
+        mdcxUrlLabel: '服务端地址',
+        mdcxUrlPlaceholder: 'http://192.168.1.10:30892',
+        mdcxUrlHelp: 'MDCx 无头 FastAPI 服务端根地址（不要带 /api/v1 或 /docs 路径后缀）；API Key 只通过请求头发送。',
+        mdcxKeyLabel: 'API Key',
+        mdcxKeyPlaceholder: '粘贴 MDCx API Key',
+        mdcxKeySavedPlaceholder: '已保存 API Key；留空则保持不变',
+        mdcxTest: '测试连接',
+        mdcxTesting: '正在测试…',
+        mdcxSaved: '已保存 MDCx 配置。',
+        mdcxTestSuccess: '连接成功：MDCx API 可用（当前 WebSocket 连接数：{count}）。',
         backupTitle: '配置备份与恢复',
         backupHint: '导出全部连接配置与凭据（包含 API Key 和密码，请妥善保管）；导入会完整覆盖当前配置，缺少字段或格式不匹配时不会导入任何内容。',
         backupExport: '导出配置',
@@ -237,6 +251,20 @@ window.__ModuleLoader__.load({
         qnapTesting: 'Connecting…',
         qnapSaved: 'File manager configuration saved.',
         qnapTestSuccess: 'Connected: found {count} shared folders.',
+        mdcxTitle: 'MDCx scraping',
+        mdcxDesc: 'Prerequisite: MDCx headless server (FastAPI) · Browse /media, view redacted config and site URLs, trigger full or single-file scraping, and watch WebSocket logs/progress.',
+        mdcxConfigured: 'Configured',
+        mdcxUnconfigured: 'Not configured',
+        mdcxUrlLabel: 'Server URL',
+        mdcxUrlPlaceholder: 'http://192.168.1.10:30892',
+        mdcxUrlHelp: 'Root URL of the MDCx headless FastAPI server (without /api/v1 or /docs suffix). The API key is sent only in request headers.',
+        mdcxKeyLabel: 'API Key',
+        mdcxKeyPlaceholder: 'Paste the MDCx API key',
+        mdcxKeySavedPlaceholder: 'API key saved; leave blank to keep it',
+        mdcxTest: 'Test connection',
+        mdcxTesting: 'Testing…',
+        mdcxSaved: 'MDCx configuration saved.',
+        mdcxTestSuccess: 'Connected: MDCx API is reachable (active WebSocket connections: {count}).',
         backupTitle: 'Configuration backup and restore',
         backupHint: 'Export all connection settings and credentials (includes API keys and passwords; keep the file safe). Import fully replaces the current configuration; missing fields or a format mismatch reject the whole import.',
         backupExport: 'Export configuration',
@@ -273,6 +301,7 @@ window.__ModuleLoader__.load({
       '.dms-serviceIcon--jackett{color:var(--dsw-alias-state-warn-primary);background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 16%,transparent)}',
       '.dms-serviceIcon--qbittorrent{color:var(--dsw-alias-brand-primary);background:color-mix(in srgb,var(--dsw-alias-brand-primary) 12%,transparent)}',
       '.dms-serviceIcon--qnap{color:var(--dsw-alias-label-primary);background:color-mix(in srgb,var(--dsw-alias-label-primary) 9%,transparent)}',
+      '.dms-serviceIcon--mdcx{color:var(--dsw-alias-state-warn-primary);background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 15%,transparent)}',
       '.dms-cardHeadText{flex:1;min-width:0}',
       '.dms-cardTitleRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
       '.dms-cardTitle{margin:0;font-size:15px;font-weight:600;line-height:1.45}',
@@ -423,6 +452,14 @@ window.__ModuleLoader__.load({
       return svg({ width: size, height: size, viewBox: '0 0 24 24' },
         h('path', { d: 'M3.5 7.2a2 2 0 012-2h4l1.8 2h7.2a2 2 0 012 2v8.6a2 2 0 01-2 2h-13a2 2 0 01-2-2z' }),
         h('path', { d: 'M8 12h8M8 15.3h5.5' })
+      );
+    }
+
+    function MdcxIcon({ size = 20 }) {
+      return svg({ width: size, height: size, viewBox: '0 0 24 24' },
+        h('rect', { x: 3.2, y: 5, width: 17.6, height: 14, rx: 2.2 }),
+        h('path', { d: 'M3.5 9h17M7.6 5l2 4M12 5l2 4M16.4 5l2 4' }),
+        h('path', { d: 'M10.4 11.4l4.1 2.5-4.1 2.5z', fill: 'currentColor', stroke: 'none' })
       );
     }
 
@@ -1311,6 +1348,101 @@ window.__ModuleLoader__.load({
       );
     }
 
+    function MdcxCard({ status, t, onStatus }) {
+      const mdcx = status.mdcx || {};
+      const [url, setUrl] = useState(mdcx.url || '');
+      const [apiKey, setApiKey] = useState('');
+      const [clearKey, setClearKey] = useState(false);
+      const [pending, setPending] = useState(null);
+      const [feedback, setFeedback] = useState(null);
+      const disabled = pending !== null;
+
+      async function handleTest() {
+        if (disabled) return;
+        setPending('test');
+        setFeedback(null);
+        try {
+          const result = await apiRequest('/mdcx/test', { method: 'POST', body: { url, apiKey } });
+          const count = Number(result.info?.activeConnections) || 0;
+          setFeedback({ kind: 'success', text: t('mdcxTestSuccess').replace('{count}', String(count)) });
+        } catch (error) {
+          setFeedback({ kind: 'error', text: error.message });
+        } finally {
+          setPending(null);
+        }
+      }
+
+      async function handleSave() {
+        if (disabled) return;
+        setPending('save');
+        setFeedback(null);
+        try {
+          const next = await apiRequest('/mdcx/save', { method: 'POST', body: { url, apiKey, clearKey } });
+          onStatus(next);
+          setUrl(next.mdcx?.url || '');
+          setApiKey('');
+          setClearKey(false);
+          setFeedback({ kind: 'success', text: t('mdcxSaved') });
+        } catch (error) {
+          setFeedback({ kind: 'error', text: error.message });
+        } finally {
+          setPending(null);
+        }
+      }
+
+      return h(ServiceCard, {
+        id: 'dms-mdcx',
+        iconClass: 'dms-serviceIcon--mdcx',
+        icon: h(MdcxIcon, { size: 20 }),
+        title: t('mdcxTitle'),
+        desc: t('mdcxDesc'),
+        badge: h(StatusBadge, { on: mdcx.configured === true, onLabel: t('mdcxConfigured'), offLabel: t('mdcxUnconfigured') }),
+      },
+        h(React.Fragment, null,
+          h('div', { className: 'dms-fields' },
+            h('div', { className: 'dms-field' },
+              h('label', { className: 'dms-label', htmlFor: 'dms-mdcx-url' }, t('mdcxUrlLabel')),
+              h('input', {
+                id: 'dms-mdcx-url',
+                className: 'dms-input',
+                type: 'url',
+                value: url,
+                onChange: (event) => setUrl(event.target.value),
+                placeholder: t('mdcxUrlPlaceholder'),
+                disabled,
+                spellCheck: false,
+                autoCapitalize: 'off',
+                autoCorrect: 'off',
+                inputMode: 'url',
+              }),
+              h('div', { className: 'dms-help' }, t('mdcxUrlHelp'))
+            ),
+            h(SecretField, {
+              id: 'dms-mdcx-key',
+              label: t('mdcxKeyLabel'),
+              value: apiKey,
+              onChange: setApiKey,
+              placeholder: mdcx.hasKey ? t('mdcxKeySavedPlaceholder') : t('mdcxKeyPlaceholder'),
+              disabled,
+              t,
+            }),
+            h(ClearKeyOption, { hasKey: mdcx.hasKey === true, clearKey, setClearKey, keyDraft: apiKey, disabled, t })
+          ),
+          h('div', { className: 'dms-actions' },
+            h('button', { type: 'button', className: 'dms-btn dms-btn--primary', onClick: handleSave, disabled },
+              pending === 'save' ? h(Spinner) : null,
+              pending === 'save' ? t('saving') : t('save')
+            ),
+            h('button', { type: 'button', className: 'dms-btn', onClick: handleTest, disabled },
+              pending === 'test' ? h(Spinner) : null,
+              pending === 'test' ? t('mdcxTesting') : t('mdcxTest')
+            )
+          ),
+          h(Feedback, { feedback })
+        )
+      );
+    }
+
     function SettingsPage({ t }) {
       const [status, setStatus] = useState(null);
       const [loading, setLoading] = useState(true);
@@ -1456,7 +1588,8 @@ window.__ModuleLoader__.load({
                   h(JackettCard, { key: `jackett:${formRevision}`, status, t, onStatus: setStatus }),
                   h(QbittorrentCard, { key: `qbittorrent:${formRevision}`, status, t, onStatus: setStatus }),
                   h(EmbyCard, { key: `emby:${formRevision}`, status, t, onStatus: setStatus }),
-                  h(QnapFilesCard, { key: `qnap:${formRevision}`, status, t, onStatus: setStatus })
+                  h(QnapFilesCard, { key: `qnap:${formRevision}`, status, t, onStatus: setStatus }),
+                  h(MdcxCard, { key: `mdcx:${formRevision}`, status, t, onStatus: setStatus })
                 )
         )
       );

@@ -2,7 +2,7 @@
   "name": "@wysl/dsh-media-shelf",
   "version": "0.1.2",
   "private": false,
-  "description": "Connect existing Jackett, qBittorrent, Emby and QNAP File Station instances to DSH (prerequisite tools must be installed and running separately): visual configuration in the plugin detail page, Jackett indexers grouped by content type from their descriptions and Torznab capabilities, category-routed search within the selected indexers, plus agent tools for indexer search, download management, media-server control, and NAS file management.",
+  "description": "Connect existing Jackett, qBittorrent, Emby, QNAP File Station and MDCx instances to DSH (prerequisite tools must be installed and running separately): visual configuration in the plugin detail page, Jackett indexers grouped by content type and category-routed search, download management, media-server control, NAS file management, and MDCx headless scraping with redacted config, media browsing, confirmed scrape actions and WebSocket progress events. Includes full configuration backup and restore.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/wysl/dsh-media-shelf.git"

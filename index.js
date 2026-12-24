@@ -17,6 +17,7 @@ import {
 } from './lib/indexer-categories.js';
 import { QbittorrentClient } from './lib/qbittorrent.js';
 import { QnapFileStationClient } from './lib/qnap.js';
+import { MdcxClient, MDCX_UPDATABLE_CONFIG } from './lib/mdcx.js';
 import {
   BACKUP_FORMAT,
   BACKUP_SCHEMA_VERSION,
@@ -33,6 +34,7 @@ const EMBY_TIMEOUT_MS = 15000;
 const JACKETT_TIMEOUT_MS = 20000;
 const QBIT_TIMEOUT_MS = 15000;
 const QNAP_TIMEOUT_MS = 20000;
+const MDCX_TIMEOUT_MS = 20000;
 const INDEXER_CATEGORY_IDS = INDEXER_CATEGORY_DEFINITIONS.map((definition) => definition.id);
 const INDEXER_CATEGORY_ALIASES = new Map([
   ['动漫', 'anime'], ['动画', 'anime'],
@@ -318,6 +320,11 @@ export function apply(ctx, config) {
         hasPassword: hasSecret.qnap === true,
         configured: qnapUrl !== '' && qnapUsername !== '' && hasSecret.qnap === true,
       },
+      mdcx: {
+        url: readString(sourceConfig, 'mdcxUrl'),
+        hasKey: hasSecret.mdcx === true,
+        configured: readString(sourceConfig, 'mdcxUrl') !== '' && hasSecret.mdcx === true,
+      },
     };
   }
 
@@ -326,11 +333,13 @@ export function apply(ctx, config) {
     const jackettKey = await getSecret('jackett');
     const qbPassword = await getSecret('qbittorrent', { preserveWhitespace: true });
     const qnapPassword = await getSecret('qnap', { preserveWhitespace: true });
+    const mdcxKey = await getSecret('mdcx');
     return statusFrom(config, {
       emby: embyKey !== '',
       jackett: jackettKey !== '',
       qbittorrent: qbPassword !== '',
       qnap: qnapPassword !== '',
+      mdcx: mdcxKey !== '',
     });
   }
 
@@ -365,12 +374,14 @@ export function apply(ctx, config) {
         qbDefaultSavePath: readString(config, 'qbDefaultSavePath'),
         qnapUrl: exportUrl('qnapUrl'),
         qnapUsername: readString(config, 'qnapUsername'),
+        mdcxUrl: exportUrl('mdcxUrl'),
       },
       secrets: {
         emby: (rawSecrets.emby || '').trim(),
         jackett: (rawSecrets.jackett || '').trim(),
         qbittorrent: rawSecrets.qbittorrent || '',
         qnap: rawSecrets.qnap || '',
+        mdcx: (rawSecrets.mdcx || '').trim(),
       },
     };
   }
@@ -438,6 +449,19 @@ export function apply(ctx, config) {
     return new QnapFileStationClient({ baseUrl, username, password, timeoutMs: QNAP_TIMEOUT_MS });
   }
 
+  async function mdcxFromConfig() {
+    const rawUrl = readString(config, 'mdcxUrl');
+    if (!rawUrl) {
+      throw new ShelfError('MDCx 尚未配置：请打开 DSH 的 插件 → 影音架 详情页，在 MDCx 中填写服务地址并保存。', 'MDCX_NOT_CONFIGURED', 400);
+    }
+    const baseUrl = normalizeBaseUrl(rawUrl);
+    const apiKey = await getSecret('mdcx');
+    if (!apiKey) {
+      throw new ShelfError('MDCx 尚未配置 API Key：请打开 DSH 的 插件 → 影音架 详情页，在 MDCx 中填写并保存。', 'MDCX_NOT_CONFIGURED', 400);
+    }
+    return new MdcxClient({ baseUrl, apiKey, timeoutMs: MDCX_TIMEOUT_MS });
+  }
+
   // ------------------------------------------------------------------
   // HTTP API used by the visual configuration page in the plugin detail view.
   // ------------------------------------------------------------------
@@ -480,6 +504,7 @@ export function apply(ctx, config) {
         jackett: current.jackett,
         qbittorrent: current.qbittorrent,
         qnap: current.qnap,
+        mdcx: current.mdcx,
       });
     }
 
@@ -545,6 +570,7 @@ export function apply(ctx, config) {
         },
         qbittorrent: current.qbittorrent,
         qnap: current.qnap,
+        mdcx: current.mdcx,
       });
     }
 
@@ -596,6 +622,7 @@ export function apply(ctx, config) {
           defaultSavePath: info.defaultSavePath || '',
         },
         qnap: current.qnap,
+        mdcx: current.mdcx,
       });
     }
 
@@ -632,12 +659,45 @@ export function apply(ctx, config) {
         jackett: current.jackett,
         qbittorrent: current.qbittorrent,
         qnap: { url, username, hasPassword, configured: url !== '' && username !== '' && hasPassword },
+        mdcx: current.mdcx,
       });
     }
 
     if (sub === 'config/export' && method === 'POST') {
       const backup = await buildBackup();
       return sendJson(res, 200, { ok: true, backup });
+    }
+
+    if (sub === 'mdcx/test' && method === 'POST') {
+      const body = await readJsonBody(req);
+      const rawUrl = typeof body.url === 'string' && body.url.trim() !== '' ? body.url : readString(config, 'mdcxUrl');
+      if (!rawUrl) throw new ShelfError('请填写 MDCx 服务端地址', 'INVALID_URL', 400);
+      const baseUrl = normalizeBaseUrl(rawUrl);
+      const apiKey = typeof body.apiKey === 'string' && body.apiKey.trim() !== '' ? body.apiKey.trim() : await getSecret('mdcx');
+      if (!apiKey) throw new ShelfError('请填写 MDCx API Key', 'MDCX_NO_KEY', 400);
+      const client = new MdcxClient({ baseUrl, apiKey, timeoutMs: MDCX_TIMEOUT_MS });
+      const info = await client.test(req.signal);
+      return sendJson(res, 200, { ok: true, info });
+    }
+
+    if (sub === 'mdcx/save' && method === 'POST') {
+      const body = await readJsonBody(req);
+      const url = normalizeBaseUrl(body.url);
+      const newKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
+      if (newKey) await setSecret('mdcx', newKey);
+      else if (body.clearKey === true) await clearSecret('mdcx');
+      await saveSettings({ mdcxUrl: url });
+      const current = await buildStatus();
+      const hasKey = newKey !== '' || (body.clearKey !== true && current.mdcx.hasKey);
+      return sendJson(res, 200, {
+        ok: true,
+        version: VERSION,
+        emby: current.emby,
+        jackett: current.jackett,
+        qbittorrent: current.qbittorrent,
+        qnap: current.qnap,
+        mdcx: { url, hasKey, configured: url !== '' && hasKey },
+      });
     }
 
     if (sub === 'config/import' && method === 'POST') {
@@ -686,6 +746,7 @@ export function apply(ctx, config) {
         jackett: validated.secrets.jackett !== '',
         qbittorrent: validated.secrets.qbittorrent !== '',
         qnap: validated.secrets.qnap !== '',
+        mdcx: validated.secrets.mdcx !== '',
       });
       return sendJson(res, 200, { ok: true, imported: true, status });
     }
@@ -1172,8 +1233,96 @@ export function apply(ctx, config) {
     },
   };
 
+  const mdcxTool = {
+    name: 'mdcx',
+    description: [
+      '操作 MDCx 无头刮削服务端（配置入口：DSH 侧边栏 插件 → 影音架 → 插件详情页 → MDCx），使用 /api/v1 HTTP API 与 WebSocket。',
+      '通过 action 选择操作：',
+      'config=查看当前配置的非敏感白名单摘要（绝不返回 API Key、Cookie、代理等敏感字段）；',
+      'list=列出 /media 下指定目录的单层内容（path 默认 /media，仅允许 /media 及其子目录，最多 1000 项；total 大于 items 数量表示被截断）；',
+      'sites=查看已配置的自定义站点地址；',
+      'scrape=触发全量刮削（必须 confirm=true；会真实扫描/下载/重命名/移动媒体文件，异步任务成功只表示已提交，不表示完成，不自动重试）；',
+      'scrape_single=单文件刮削（必须 path=/media 内的文件、url=受支持站点详情页、confirm=true；异步且会写盘，成功只表示已提交）；',
+      'update_config=更新白名单配置（必须 confirm=true 与 changes 对象；内部先 GET 完整配置，仅合并白名单字段后 PUT 完整对象，绝不在返回值中暴露敏感字段）。允许字段：' + Object.keys(MDCX_UPDATABLE_CONFIG).join('、') + '；',
+      'watch_events=订阅 WebSocket 日志/进度一段时间（durationSec 默认 30 秒、最大 120；maxEvents 默认 100、最大 500；只读，无事件时返回空数组；不泄露鉴权 token）。',
+      'API Key 由插件在 Host 端读取，保存在 DSH 本机凭据库，不会出现在参数、日志或返回值中。',
+    ].join(''),
+    parameters: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['config', 'list', 'sites', 'scrape', 'scrape_single', 'update_config', 'watch_events'], description: '要执行的 MDCx 操作。' },
+        path: { type: 'string', description: 'list 要查看的目录（默认 /media）；scrape_single 要刮削的文件路径（必须位于 /media 内）。' },
+        url: { type: 'string', description: 'scrape_single 必填：受支持数据源的详情页 URL。' },
+        confirm: { type: 'boolean', description: 'scrape、scrape_single、update_config 必须显式传 true 确认；其余操作不需要。' },
+        changes: { type: 'object', additionalProperties: true, description: 'update_config 必填：只包含允许更新字段的局部对象。' },
+        durationSec: { type: 'integer', description: 'watch_events 监听时长（秒），默认 30，范围 1–120。' },
+        maxEvents: { type: 'integer', description: 'watch_events 最多收集的事件数，默认 100，范围 1–500。' },
+      },
+      required: ['action'],
+    },
+    output: {
+      schema: TOOL_OUTPUT_SCHEMA,
+      render: (args, value) => {
+        if (!value || value.ok !== true) return [{ type: 'text', text: `MDCx 操作失败：${value?.error || '未知错误'}` }];
+        const data = value.data || {};
+        if (args?.action === 'list') {
+          const items = data.items || [];
+          const lines = [`MDCx 目录 ${data.path}：共 ${data.total ?? 0} 项，显示 ${items.length} 项`];
+          for (const item of items) {
+            lines.push(`${item.type === 'directory' ? '[目录]' : '[文件]'} ${item.path}${item.type === 'directory' ? '' : ` · ${item.size ?? '?'} 字节`}${item.lastModified ? ` · ${item.lastModified}` : ''}`);
+          }
+          if (items.length === 0) lines.push('目录为空。');
+          if (data.truncated) lines.push('注意：服务端最多返回 1000 项，目录内容已被截断。');
+          return [{ type: 'text', text: lines.join('\n') }];
+        }
+        if (args?.action === 'sites') {
+          const entries = Object.entries(data.sites || {});
+          const lines = [`MDCx 自定义站点地址：共 ${entries.length} 个`];
+          if (entries.length === 0) lines.push('未配置自定义站点地址。');
+          for (const [site, url] of entries) lines.push(`- ${site}：${url}`);
+          return [{ type: 'text', text: lines.join('\n') }];
+        }
+        if (args?.action === 'scrape' || args?.action === 'scrape_single') {
+          return [{ type: 'text', text: `MDCx：${data.message || '任务已提交。'}\n${data.note || ''}`.trim() }];
+        }
+        if (args?.action === 'watch_events') {
+          const lines = [`MDCx WebSocket 事件：收到 ${data.count ?? 0} 条（connected=${data.connected === true}，closedBy=${data.closedBy}）`];
+          for (const event of data.events || []) {
+            const detail = event.data?.description || event.data?.content || event.data?.errorMessage || event.data?.text || '';
+            lines.push(`- ${event.type}${detail ? `：${detail}` : ''}`);
+          }
+          if ((data.events || []).length === 0 && data.note) lines.push(data.note);
+          return [{ type: 'text', text: lines.join('\n') }];
+        }
+        return renderJsonResult('MDCx', value);
+      },
+    },
+    async execute(args, exec) {
+      return runTool(async () => {
+        const action = args?.action;
+        const signal = exec?.signal;
+        if (!['config', 'list', 'sites', 'scrape', 'scrape_single', 'update_config', 'watch_events'].includes(action)) {
+          throw new ShelfError(`未知的 action：${String(action)}。可用值：config、list、sites、scrape、scrape_single、update_config、watch_events。`, 'INVALID_ARGUMENT', 400);
+        }
+        const client = await mdcxFromConfig();
+        if (action === 'config') return client.getConfigSummary(signal);
+        if (action === 'list') return client.listFiles({ path: optionalString(args.path) || '/media', signal });
+        if (action === 'sites') return { sites: await client.getSites(signal) };
+        if (action === 'scrape') return client.startScrape({ confirm: args?.confirm === true, signal });
+        if (action === 'scrape_single') {
+          return client.scrapeSingle({ path: args?.path, url: args?.url, confirm: args?.confirm === true, signal });
+        }
+        if (action === 'update_config') return client.updateConfig(args?.changes, { confirm: args?.confirm === true, signal });
+        if (action === 'watch_events') {
+          return client.watchEvents({ durationSec: args?.durationSec, maxEvents: args?.maxEvents, signal });
+        }
+        throw new ShelfError('未知的 action', 'INVALID_ARGUMENT', 400);
+      });
+    },
+  };
+
   ctx.inject(['tools'], (toolsCtx) => {
-    for (const tool of [embyTool, jackettTool, qbittorrentTool, qnapFilesTool]) {
+    for (const tool of [embyTool, jackettTool, qbittorrentTool, qnapFilesTool, mdcxTool]) {
       try {
         toolsCtx.effect(() => toolsCtx.tools.register(tool), `dsh-media-shelf: tool ${tool.name}`);
       } catch (error) {

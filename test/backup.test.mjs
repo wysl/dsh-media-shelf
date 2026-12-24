@@ -22,6 +22,7 @@ const SOURCE_CONFIG = {
   qbDefaultSavePath: '/downloads',
   qnapUrl: 'https://nas.example:5001',
   qnapUsername: 'nas-user',
+  mdcxUrl: 'http://mdcx.example:30892',
 };
 
 const SOURCE_SECRETS = {
@@ -29,6 +30,7 @@ const SOURCE_SECRETS = {
   'dsh-media-shelf/jackett': ' jackett-key ',
   'dsh-media-shelf/qbittorrent': ' qb pass ',
   'dsh-media-shelf/qnap': ' nas pass ',
+  'dsh-media-shelf/mdcx': ' mdcx-key ',
 };
 
 function createHost(configRef, secretsRef, options = {}) {
@@ -116,6 +118,7 @@ test('export contains every config field and credential, and round-trips strictl
     jackett: 'jackett-key',
     qbittorrent: ' qb pass ',
     qnap: ' nas pass ',
+    mdcx: 'mdcx-key',
   });
   assert.doesNotThrow(() => validateBackup(backup));
 
@@ -133,6 +136,7 @@ test('export contains every config field and credential, and round-trips strictl
       qbDefaultSavePath: '/old',
       qnapUrl: 'http://old-nas.example:5000',
       qnapUsername: 'old-nas',
+      mdcxUrl: 'http://old-mdcx.example:30892',
     },
   };
   const secretsRef = {
@@ -141,6 +145,7 @@ test('export contains every config field and credential, and round-trips strictl
       'dsh-media-shelf/jackett': 'old-jackett',
       'dsh-media-shelf/qbittorrent': 'old-qb-password',
       'dsh-media-shelf/qnap': 'old-nas-password',
+      'dsh-media-shelf/mdcx': 'old-mdcx-key',
     },
   };
   const host = createHost(configRef, secretsRef);
@@ -153,6 +158,7 @@ test('export contains every config field and credential, and round-trips strictl
     'dsh-media-shelf/jackett': 'jackett-key',
     'dsh-media-shelf/qbittorrent': ' qb pass ',
     'dsh-media-shelf/qnap': ' nas pass ',
+    'dsh-media-shelf/mdcx': 'mdcx-key',
   });
   assert.equal(imported.body.status.emby.url, SOURCE_CONFIG.embyUrl);
   assert.equal(imported.body.status.emby.configured, true);
@@ -161,8 +167,10 @@ test('export contains every config field and credential, and round-trips strictl
   assert.equal(imported.body.status.qbittorrent.username, 'qb-user');
   assert.equal(imported.body.status.qbittorrent.version, 'v5.0.0');
   assert.equal(imported.body.status.qnap.configured, true);
+  assert.equal(imported.body.status.mdcx.url, SOURCE_CONFIG.mdcxUrl);
+  assert.equal(imported.body.status.mdcx.configured, true);
   const serialized = JSON.stringify(imported.body);
-  for (const secret of ['emby-key', 'jackett-key', 'qb pass', 'nas pass']) {
+  for (const secret of ['emby-key', 'jackett-key', 'qb pass', 'nas pass', 'mdcx-key']) {
     assert.ok(!serialized.includes(secret), 'import response must not echo credentials');
   }
 
@@ -182,8 +190,14 @@ test('missing, mismatched or inconsistent backup is rejected before any write', 
   const missingSecret = structuredClone(backup);
   delete missingSecret.secrets.qnap;
   cases.push(['missing secret', missingSecret]);
+  const missingMdcxUrl = structuredClone(backup);
+  delete missingMdcxUrl.config.mdcxUrl;
+  cases.push(['missing MDCx URL', missingMdcxUrl]);
+  const missingMdcxSecret = structuredClone(backup);
+  delete missingMdcxSecret.secrets.mdcx;
+  cases.push(['missing MDCx secret', missingMdcxSecret]);
   const wrongSchema = structuredClone(backup);
-  wrongSchema.schemaVersion = 2;
+  wrongSchema.schemaVersion = BACKUP_SCHEMA_VERSION - 1;
   cases.push(['schema mismatch', wrongSchema]);
   const wrongFormat = structuredClone(backup);
   wrongFormat.format = 'other-plugin-backup';
@@ -231,6 +245,7 @@ test('credential write failure rolls back earlier credential writes and keeps co
     'dsh-media-shelf/jackett': 'keep-jackett',
     'dsh-media-shelf/qbittorrent': 'keep-qb',
     'dsh-media-shelf/qnap': ' keep-nas ',
+    'dsh-media-shelf/mdcx': 'keep-mdcx',
   };
   const configRef = { current: structuredClone(originalConfig) };
   const secretsRef = { current: structuredClone(originalSecrets) };
@@ -251,6 +266,7 @@ test('config write failure rolls back all credential writes', async () => {
     'dsh-media-shelf/jackett': ' keep-jackett ',
     'dsh-media-shelf/qbittorrent': 'keep-qb',
     'dsh-media-shelf/qnap': '',
+    'dsh-media-shelf/mdcx': 'keep-mdcx',
   };
   const configRef = { current: structuredClone(originalConfig) };
   const secretsRef = { current: structuredClone(originalSecrets) };
