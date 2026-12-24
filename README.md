@@ -1,5 +1,7 @@
 # dsh-media-shelf · 影音架
 
+[![License: MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-blue.svg)](LICENSE) [![npm](https://img.shields.io/npm/v/@wysl/dsh-media-shelf.svg)](https://www.npmjs.com/package/@wysl/dsh-media-shelf)
+
 把已有的 **Jackett**（索引器）、**qBittorrent**（下载器）、**Emby**（媒体服务器）、**QNAP File Station**（文件管理）与 **MDCx**（无头刮削服务端）接入 DeepSeek Harness：在插件详情页可视化配置，并向 Agent 提供 `jackett`、`qbittorrent`、`emby`、`qnap_files`、`mdcx` 五个工具。
 
 ![影音架预览：媒体屏幕、书架与索引器搜索结果面板](docs/preview.svg)
@@ -65,3 +67,9 @@ dsh plugin --profile desktop add link:./dsh-media-shelf
 - 运行测试：`node --test test/*.test.mjs`（零外部依赖，全部使用本地 mock 服务）。
 - CI 在 `main` 的 push / PR 上运行测试；推送 `v*` 标签会触发 Release 工作流，自动测试、打包 zip 并创建 GitHub Release；Publish 工作流通过 npm Trusted Publishing（OIDC）将同版本直接发布到 npm，自动附带 provenance，不使用任何长效 npm token。
 - 插件详情页说明位于 [docs/DETAIL.md](docs/DETAIL.md)。
+
+## 致谢与许可证
+
+本项目以 [MIT + NO CLAUDE License (MITNC-1.0)](https://github.com/the-shop/mitnc)（`LicenseRef-MITNC-1.0`）发布，完整许可见 [LICENSE](LICENSE)。
+
+[![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
