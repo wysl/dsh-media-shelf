@@ -101,7 +101,7 @@ test('Jackett test metadata is saved, returned in status, and summarized by the 
     },
   });
   assert.equal(saved.status, 200);
-  assert.equal(saved.body.version, '0.1.2');
+  assert.equal(saved.body.version, '0.1.3');
   assert.equal(saved.body.jackett.url, 'http://jackett.example:9117');
   assert.equal(saved.body.jackett.hasKey, true);
   assert.deepEqual(saved.body.jackett.selectedIndexers, ['tracker-a', 'tracker-b']);

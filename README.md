@@ -63,5 +63,5 @@ dsh plugin --profile desktop add link:./dsh-media-shelf
 - Host 入口 [index.js](index.js)；Client 入口 [client.js](client.js)（无需构建，React 由 DSH 提供）。
 - 客户端：[lib/emby.js](lib/emby.js)、[lib/jackett.js](lib/jackett.js)、[lib/indexer-categories.js](lib/indexer-categories.js)、[lib/qbittorrent.js](lib/qbittorrent.js)、[lib/qnap.js](lib/qnap.js)、[lib/mdcx.js](lib/mdcx.js)、[lib/xml.js](lib/xml.js)；备份校验：[lib/backup.js](lib/backup.js)。
 - 运行测试：`node --test test/*.test.mjs`（零外部依赖，全部使用本地 mock 服务）。
-- CI 在 `main` 的 push / PR 上运行测试；推送 `v*` 标签会触发 Release 工作流，自动测试、打包 zip 并创建 GitHub Release；Publish 工作流通过 npm Trusted Publishing（OIDC）暂存同版本到 npm，维护者在 npmjs 的 Staged Packages 中用 2FA 批准后上线。
+- CI 在 `main` 的 push / PR 上运行测试；推送 `v*` 标签会触发 Release 工作流，自动测试、打包 zip 并创建 GitHub Release；Publish 工作流通过 npm Trusted Publishing（OIDC）将同版本直接发布到 npm，自动附带 provenance，不使用任何长效 npm token。
 - 插件详情页说明位于 [docs/DETAIL.md](docs/DETAIL.md)。
