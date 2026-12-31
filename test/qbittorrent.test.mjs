@@ -49,7 +49,13 @@ async function startMock() {
       state.add = Object.fromEntries(new URLSearchParams(body));
       return send(200, 'Ok.', { 'content-type': 'text/plain' });
     }
-    if (['/api/v2/torrents/pause', '/api/v2/torrents/resume', '/api/v2/torrents/delete'].includes(u.pathname) && req.method === 'POST') {
+    if (u.pathname === '/api/v2/torrents/files') {
+      return send(200, JSON.stringify([{ index: 0, name: 'Movie/video.mkv', size: 900, progress: 0.5, priority: 1 }]), { 'content-type': 'application/json' });
+    }
+    if (u.pathname === '/api/v2/torrents/categories') {
+      return send(200, JSON.stringify({ anime: { name: 'anime', savePath: '/downloads/anime' }, movies: { name: 'movies', savePath: '/downloads/movies' } }), { 'content-type': 'application/json' });
+    }
+    if (['/api/v2/torrents/pause', '/api/v2/torrents/resume', '/api/v2/torrents/delete', '/api/v2/torrents/setCategory', '/api/v2/torrents/setLocation', '/api/v2/torrents/recheck', '/api/v2/torrents/reannounce'].includes(u.pathname) && req.method === 'POST') {
       state.actions.push({ path: u.pathname, form: Object.fromEntries(new URLSearchParams(body)) });
       return send(200, '', { 'content-type': 'text/plain' });
     }
@@ -122,15 +128,34 @@ test('QbittorrentClient lists torrents and performs add/pause/resume/delete acti
     const hashB = 'b'.repeat(40);
     await client.pauseTorrents({ hashes: `${hashA},${hashB}` });
     await client.resumeTorrents({ hashes: 'all' });
+    const files = await client.getTorrentFiles({ hash: hashA });
+    assert.equal(files.count, 1);
+    assert.equal(files.files[0].name, 'Movie/video.mkv');
+    const cats = await client.getCategories();
+    assert.deepEqual(cats.categories.map((c) => c.name), ['anime', 'movies']);
+    await client.setCategory({ hashes: hashA, category: 'anime' });
+    await client.setLocation({ hashes: hashA, location: '/downloads/anime' });
+    await client.recheckTorrents({ hashes: hashA });
+    await client.reannounceTorrents({ hashes: hashA });
     const removed = await client.deleteTorrents({ hashes: hashA, deleteFiles: true });
     assert.deepEqual(removed, { action: 'delete', hashes: [hashA.toLowerCase()], deleteFiles: true });
-    assert.deepEqual(state.actions.map((entry) => entry.path), ['/api/v2/torrents/pause', '/api/v2/torrents/resume', '/api/v2/torrents/delete']);
+    assert.deepEqual(state.actions.map((entry) => entry.path), [
+      '/api/v2/torrents/pause',
+      '/api/v2/torrents/resume',
+      '/api/v2/torrents/setCategory',
+      '/api/v2/torrents/setLocation',
+      '/api/v2/torrents/recheck',
+      '/api/v2/torrents/reannounce',
+      '/api/v2/torrents/delete',
+    ]);
     assert.deepEqual(state.actions[0].form, { hashes: `${hashA.toLowerCase()}|${hashB}` });
     assert.deepEqual(state.actions[1].form, { hashes: 'all' });
-    assert.deepEqual(state.actions[2].form, { hashes: hashA.toLowerCase(), deleteFiles: 'true' });
-    assert.equal(state.loginCount, 5);
-    assert.equal(state.logoutCount, 5);
-    assert.equal(state.seen.filter((entry) => entry.path === '/api/v2/auth/login').length, 5);
+    assert.deepEqual(state.actions[2].form, { hashes: hashA.toLowerCase(), category: 'anime' });
+    assert.deepEqual(state.actions[3].form, { hashes: hashA.toLowerCase(), location: '/downloads/anime' });
+    assert.deepEqual(state.actions[6].form, { hashes: hashA.toLowerCase(), deleteFiles: 'true' });
+    assert.equal(state.loginCount, 11);
+    assert.equal(state.logoutCount, 11);
+    assert.equal(state.seen.filter((entry) => entry.path === '/api/v2/auth/login').length, 11);
   } finally {
     server.close();
   }

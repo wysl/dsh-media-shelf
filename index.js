@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { ShelfError, normalizeBaseUrl } from './lib/http.js';
-import { EmbyClient } from './lib/emby.js';
+import { EmbyClient, normalizeMediaServerType } from './lib/emby.js';
 import {
   JackettClient,
   normalizeIndexerList,
@@ -24,6 +24,9 @@ import {
   BACKUP_SCHEMA_VERSION,
   BACKUP_SECRET_KEYS,
   validateBackup,
+  isEncryptedBackup,
+  encryptBackup,
+  decryptBackup,
 } from './lib/backup.js';
 
 export const name = '@wysl/dsh-media-shelf';
@@ -314,6 +317,8 @@ export function apply(ctx, config) {
 
   function statusFrom(sourceConfig, hasSecret) {
     const embyUrl = readString(sourceConfig, 'embyUrl');
+    const rawServerType = readString(sourceConfig, 'embyServerType', 'emby');
+    const embyServerType = rawServerType === 'jellyfin' ? 'jellyfin' : 'emby';
     const jackettUrl = readString(sourceConfig, 'jackettUrl');
     const jackettIndexers = readStringArray(sourceConfig, 'jackettIndexers');
     const jackettIndexerMeta = readIndexerMetadata(sourceConfig).filter((entry) => jackettIndexers.includes(entry.id));
@@ -326,6 +331,7 @@ export function apply(ctx, config) {
       version: VERSION,
       emby: {
         url: embyUrl,
+        serverType: embyServerType,
         hasKey: hasSecret.emby === true,
         configured: embyUrl !== '' && hasSecret.emby === true,
       },
@@ -396,6 +402,7 @@ export function apply(ctx, config) {
       exportedAt: new Date().toISOString(),
       config: {
         embyUrl: exportUrl('embyUrl'),
+        embyServerType: readString(config, 'embyServerType', 'emby') === 'jellyfin' ? 'jellyfin' : 'emby',
         jackettUrl: exportUrl('jackettUrl'),
         jackettIndexers: indexers,
         jackettSelectedIndexers: selectedIndexers,
@@ -425,14 +432,15 @@ export function apply(ctx, config) {
   async function embyFromConfig() {
     const rawUrl = readString(config, 'embyUrl');
     if (!rawUrl) {
-      throw new ShelfError('Emby 尚未配置：请打开 DSH 的 插件 → 影音架 详情页，在 Emby 中填写服务器地址并保存。', 'EMBY_NOT_CONFIGURED', 400);
+      throw new ShelfError('Emby / Jellyfin 尚未配置：请打开 DSH 的 插件 → 影音架 详情页，在媒体服务器中填写服务器地址并保存。', 'EMBY_NOT_CONFIGURED', 400);
     }
     const baseUrl = normalizeBaseUrl(rawUrl);
+    const serverType = readString(config, 'embyServerType', 'emby') === 'jellyfin' ? 'jellyfin' : 'emby';
     const apiKey = await getSecret('emby');
     if (!apiKey) {
-      throw new ShelfError('Emby 尚未配置 API Key：请打开 DSH 的 插件 → 影音架 详情页，在 Emby 中填写并保存。', 'EMBY_NOT_CONFIGURED', 400);
+      throw new ShelfError('Emby / Jellyfin 尚未配置 API Key：请打开 DSH 的 插件 → 影音架 详情页，在媒体服务器中填写并保存。', 'EMBY_NOT_CONFIGURED', 400);
     }
-    return new EmbyClient({ baseUrl, apiKey, timeoutMs: EMBY_TIMEOUT_MS });
+    return new EmbyClient({ baseUrl, apiKey, serverType, timeoutMs: EMBY_TIMEOUT_MS });
   }
 
   async function jackettFromConfig() {
@@ -495,6 +503,90 @@ export function apply(ctx, config) {
     return new MdcxClient({ baseUrl, apiKey, timeoutMs: MDCX_TIMEOUT_MS });
   }
 
+  async function testAllServices(signal) {
+    const status = await buildStatus();
+    const specs = [
+      {
+        key: 'jackett',
+        label: 'Jackett',
+        configured: status.jackett.configured,
+        run: async () => {
+          const client = await jackettFromConfig();
+          const info = await client.test(signal);
+          return `${info.count} 个索引器`;
+        },
+      },
+      {
+        key: 'qbittorrent',
+        label: 'qBittorrent',
+        configured: status.qbittorrent.configured,
+        run: async () => {
+          const client = await qbittorrentFromConfig();
+          const info = await client.test(signal);
+          return `${info.version || 'qBittorrent'} (${info.connectionStatus || 'ok'})`;
+        },
+      },
+      {
+        key: 'emby',
+        label: status.emby.serverType === 'jellyfin' ? 'Jellyfin' : 'Emby',
+        configured: status.emby.configured,
+        run: async () => {
+          const client = await embyFromConfig();
+          const info = await client.test(signal);
+          return `${info.name}${info.version ? ` v${info.version}` : ''}`;
+        },
+      },
+      {
+        key: 'qnap',
+        label: 'QNAP File Station',
+        configured: status.qnap.configured,
+        run: async () => {
+          const client = await qnapFromConfig();
+          const info = await client.test(signal);
+          return `${info.shareCount} 个共享目录`;
+        },
+      },
+      {
+        key: 'mdcx',
+        label: 'MDCx',
+        configured: status.mdcx.configured,
+        run: async () => {
+          const client = await mdcxFromConfig();
+          const info = await client.test(signal);
+          return `WS 连接数 ${info.activeConnections}`;
+        },
+      },
+    ];
+    const entries = await Promise.all(specs.map(async (spec) => {
+      if (!spec.configured) {
+        return [spec.key, { label: spec.label, configured: false, ok: false, latencyMs: null, summary: '未配置' }];
+      }
+      const started = Date.now();
+      try {
+        const summary = await spec.run();
+        return [spec.key, { label: spec.label, configured: true, ok: true, latencyMs: Math.max(0, Date.now() - started), summary }];
+      } catch (error) {
+        return [spec.key, {
+          label: spec.label,
+          configured: true,
+          ok: false,
+          latencyMs: Math.max(0, Date.now() - started),
+          error: error instanceof Error ? error.message : String(error),
+        }];
+      }
+    }));
+    const results = Object.fromEntries(entries);
+    const configured = entries.filter(([, value]) => value.configured).length;
+    const healthy = entries.filter(([, value]) => value.configured && value.ok).length;
+    const failed = configured - healthy;
+    return {
+      ok: true,
+      checkedAt: new Date().toISOString(),
+      summary: { total: specs.length, configured, healthy, failed },
+      results,
+    };
+  }
+
   // ------------------------------------------------------------------
   // HTTP API used by the visual configuration page in the plugin detail view.
   // ------------------------------------------------------------------
@@ -510,11 +602,14 @@ export function apply(ctx, config) {
     if (sub === 'emby/test' && method === 'POST') {
       const body = await readJsonBody(req);
       const rawUrl = typeof body.url === 'string' && body.url.trim() !== '' ? body.url : readString(config, 'embyUrl');
-      if (!rawUrl) throw new ShelfError('请填写 Emby 服务器地址', 'INVALID_URL', 400);
+      if (!rawUrl) throw new ShelfError('请填写媒体服务器地址', 'INVALID_URL', 400);
       const baseUrl = normalizeBaseUrl(rawUrl);
+      const serverType = normalizeMediaServerType(
+        typeof body.serverType === 'string' && body.serverType.trim() !== '' ? body.serverType : readString(config, 'embyServerType', 'emby')
+      );
       const apiKey = typeof body.apiKey === 'string' && body.apiKey.trim() !== '' ? body.apiKey.trim() : await getSecret('emby');
-      if (!apiKey) throw new ShelfError('请填写 Emby API Key', 'EMBY_NO_KEY', 400);
-      const client = new EmbyClient({ baseUrl, apiKey, timeoutMs: EMBY_TIMEOUT_MS });
+      if (!apiKey) throw new ShelfError('请填写媒体服务器 API Key', 'EMBY_NO_KEY', 400);
+      const client = new EmbyClient({ baseUrl, apiKey, serverType, timeoutMs: EMBY_TIMEOUT_MS });
       const info = await client.test(req.signal);
       return sendJson(res, 200, { ok: true, info });
     }
@@ -522,6 +617,9 @@ export function apply(ctx, config) {
     if (sub === 'emby/save' && method === 'POST') {
       const body = await readJsonBody(req);
       const url = normalizeBaseUrl(body.url);
+      const serverType = normalizeMediaServerType(
+        typeof body.serverType === 'string' && body.serverType.trim() !== '' ? body.serverType : readString(config, 'embyServerType', 'emby')
+      );
       const newKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
       // Saving recomposes the plugin; answer from the just-saved values so the
       // caller does not observe the retired instance's stale config snapshot.
@@ -529,12 +627,12 @@ export function apply(ctx, config) {
         service: 'emby',
         newSecret: newKey,
         clearSecretFlag: body.clearKey === true,
-        settingsPatch: { embyUrl: url },
+        settingsPatch: { embyUrl: url, embyServerType: serverType },
       });
       return sendJson(res, 200, {
         ok: true,
         version: VERSION,
-        emby: { url, hasKey, configured: url !== '' && hasKey },
+        emby: { url, serverType, hasKey, configured: url !== '' && hasKey },
         jackett: current.jackett,
         qbittorrent: current.qbittorrent,
         qnap: current.qnap,
@@ -701,8 +799,17 @@ export function apply(ctx, config) {
     }
 
     if (sub === 'config/export' && method === 'POST') {
+      const body = await readJsonBody(req);
       const backup = await buildBackup();
-      return sendJson(res, 200, { ok: true, backup });
+      const passphrase = typeof body.passphrase === 'string' ? body.passphrase : '';
+      if (passphrase.length > 0) {
+        return sendJson(res, 200, { ok: true, encrypted: true, backup: encryptBackup(backup, passphrase) });
+      }
+      return sendJson(res, 200, { ok: true, encrypted: false, backup });
+    }
+
+    if (sub === 'health/test-all' && method === 'POST') {
+      return sendJson(res, 200, await testAllServices(req.signal));
     }
 
     if (sub === 'mdcx/test' && method === 'POST') {
@@ -740,8 +847,11 @@ export function apply(ctx, config) {
 
     if (sub === 'config/import' && method === 'POST') {
       const body = await readJsonBody(req);
+      const rawBackup = isEncryptedBackup(body.backup)
+        ? decryptBackup(body.backup, body.passphrase)
+        : body.backup;
       // Validate the entire backup before touching credentials or config.
-      const validated = validateBackup(body.backup);
+      const validated = validateBackup(rawBackup);
       const editor = ctx.get?.('configEditor');
       const entry = ctx.fiber?.entry;
       if (!editor || typeof editor.edit !== 'function' || entry === undefined) {
@@ -822,16 +932,19 @@ export function apply(ctx, config) {
   const embyTool = {
     name: 'emby',
     description: [
-      '操作已配置的 Emby 媒体服务器（配置入口：DSH 侧边栏 插件 → 影音架 → 插件详情页 → Emby）。',
+      '操作已配置的 Emby / Jellyfin 媒体服务器（配置入口：DSH 侧边栏 插件 → 影音架 → 插件详情页 → 媒体服务器）。',
       '通过 action 选择操作：',
       'search=按关键词搜索媒体库（需要 query，可选 itemTypes/limit）；',
       'item=读取项目详情（需要 itemId）；',
       'sessions=查看活跃会话与当前播放（可选 sessionId，传则只返回该会话）；',
+      'play=向指定会话推送播放媒体（需要 sessionId 与 itemId/itemIds；可选 playCommand 默认 PlayNow，可选 PlayNext/PlayLast，可选 startPositionTicks）；',
       'pause/unpause/stop/next/previous/seek=远程控制播放（需要 sessionId；seek 另需 positionTicks，单位 100ns，1 秒=10000000）；',
       'refresh=刷新整个媒体库或指定项目（可选 itemId、recursive 默认 true；单项目刷新可选 replaceAllMetadata/replaceAllImages，默认 false 避免覆盖已有 NFO 与海报）；',
-      'users=列出 Emby 用户；',
+      'users=列出用户；',
       'views=列出用户媒体库视图（需要 userId）；',
       'items=列出用户某视图下的项目（需要 userId，可选 parentId、itemTypes、recursive、limit、searchTerm）；',
+      'latest=列出用户最近入库的项目（需要 userId，可选 parentId、itemTypes、limit）；',
+      'resume=列出用户的继续观看列表（需要 userId，可选 parentId、itemTypes、limit）；',
       'seasons=列出剧集的季（需要 seriesId，可选 userId）；',
       'episodes=列出剧集的集（需要 seriesId，可选 seasonId、userId）。',
       'API Key 由插件在 Host 端读取，不会出现在参数或返回值中。',
@@ -841,20 +954,23 @@ export function apply(ctx, config) {
       properties: {
         action: {
           type: 'string',
-          enum: ['search', 'item', 'sessions', 'pause', 'unpause', 'stop', 'next', 'previous', 'seek', 'refresh', 'users', 'views', 'items', 'seasons', 'episodes'],
-          description: '要执行的 Emby 操作。',
+          enum: ['search', 'item', 'sessions', 'play', 'pause', 'unpause', 'stop', 'next', 'previous', 'seek', 'refresh', 'users', 'views', 'items', 'latest', 'resume', 'seasons', 'episodes'],
+          description: '要执行的 Emby / Jellyfin 操作。',
         },
         query: { type: 'string', description: 'search 的搜索关键词。' },
-        itemId: { type: 'string', description: 'item 必填；refresh 可选，用于刷新单个项目。' },
-        sessionId: { type: 'string', description: 'sessions 可选；playback 控制（pause/unpause/stop/next/previous/seek）必填。注意 SessionId 是动态的，先调用 sessions 获取。' },
+        itemId: { type: 'string', description: 'item 必填；play 可传单个项目 ID；refresh 可选，用于刷新单个项目。' },
+        itemIds: { type: 'array', items: { type: 'string' }, description: 'play 可选：要依次推送播放的多个项目 ID 列表。' },
+        playCommand: { type: 'string', enum: ['PlayNow', 'PlayNext', 'PlayLast'], description: 'play 的播放指令，默认 PlayNow。' },
+        startPositionTicks: { type: 'integer', description: 'play 可选的起始播放位置，单位 100 纳秒（1 秒 = 10000000 ticks）。' },
+        sessionId: { type: 'string', description: 'sessions 可选；play 及 playback 控制（pause/unpause/stop/next/previous/seek）必填。注意 SessionId 是动态的，先调用 sessions 获取。' },
         positionTicks: { type: 'integer', description: 'seek 目标位置，单位 100 纳秒（1 秒 = 10000000 ticks）。' },
-        itemTypes: { type: 'string', description: '媒体类型过滤，search 默认 Movie,Series；items 默认 Movie。可传逗号分隔值，如 Movie,Series,Episode。' },
-        limit: { type: 'integer', description: '返回数量上限（search 默认 20、最大 100；items 默认 50、最大 200）。' },
+        itemTypes: { type: 'string', description: '媒体类型过滤，search 默认 Movie,Series；items 默认 Movie；latest/resume 可选。可传逗号分隔值，如 Movie,Series,Episode。' },
+        limit: { type: 'integer', description: '返回数量上限（search/latest/resume 默认 20、最大 100；items 默认 50、最大 200）。' },
         recursive: { type: 'boolean', description: '是否递归（refresh/items 使用，默认 true）。' },
         replaceAllMetadata: { type: 'boolean', description: 'refresh 指定 itemId 时是否覆盖全部已有元数据，默认 false。' },
         replaceAllImages: { type: 'boolean', description: 'refresh 指定 itemId 时是否覆盖全部已有图片/海报，默认 false。' },
-        userId: { type: 'string', description: 'views/items 必填；seasons/episodes 可选。可通过 users 操作获取。' },
-        parentId: { type: 'string', description: 'items 的父级视图/文件夹 ID（通常来自 views）。' },
+        userId: { type: 'string', description: 'views/items/latest/resume 必填；seasons/episodes 可选。可通过 users 操作获取。' },
+        parentId: { type: 'string', description: 'items/latest/resume 的父级视图/文件夹 ID（通常来自 views）。' },
         searchTerm: { type: 'string', description: 'items 的可选搜索关键词。' },
         seriesId: { type: 'string', description: 'seasons/episodes 必填，剧集（Series）的项目 ID。' },
         seasonId: { type: 'string', description: 'episodes 可选，限定某一季。' },
@@ -884,6 +1000,15 @@ export function apply(ctx, config) {
         if (action === 'sessions') {
           const client = await embyFromConfig();
           return client.getSessions(optionalString(args.sessionId), signal);
+        }
+        if (action === 'play') {
+          const client = await embyFromConfig();
+          return client.play({
+            sessionId: requireString(args.sessionId, 'sessionId'),
+            itemIds: Array.isArray(args.itemIds) && args.itemIds.length > 0 ? args.itemIds : args.itemId,
+            playCommand: optionalString(args.playCommand) || 'PlayNow',
+            startPositionTicks: args.startPositionTicks,
+          }, signal);
         }
         if (action === 'pause' || action === 'unpause' || action === 'stop' || action === 'next' || action === 'previous' || action === 'seek') {
           const client = await embyFromConfig();
@@ -925,6 +1050,24 @@ export function apply(ctx, config) {
             searchTerm: optionalString(args.searchTerm),
           }, signal);
         }
+        if (action === 'latest') {
+          const client = await embyFromConfig();
+          return client.getLatest({
+            userId: requireString(args.userId, 'userId'),
+            parentId: optionalString(args.parentId),
+            itemTypes: optionalString(args.itemTypes),
+            limit: clampInt(args.limit, 20, 1, 100),
+          }, signal);
+        }
+        if (action === 'resume') {
+          const client = await embyFromConfig();
+          return client.getResume({
+            userId: requireString(args.userId, 'userId'),
+            parentId: optionalString(args.parentId),
+            itemTypes: optionalString(args.itemTypes),
+            limit: clampInt(args.limit, 20, 1, 100),
+          }, signal);
+        }
         if (action === 'seasons') {
           const client = await embyFromConfig();
           return client.getSeasons({ seriesId: requireString(args.seriesId, 'seriesId'), userId: optionalString(args.userId) }, signal);
@@ -937,7 +1080,7 @@ export function apply(ctx, config) {
             userId: optionalString(args.userId),
           }, signal);
         }
-        throw new ShelfError(`未知的 action：${String(action)}。可用值：search、item、sessions、pause、unpause、stop、next、previous、seek、refresh、users、views、items、seasons、episodes。`, 'INVALID_ARGUMENT', 400);
+        throw new ShelfError(`未知的 action：${String(action)}。可用值：search、item、sessions、play、pause、unpause、stop、next、previous、seek、refresh、users、views、items、latest、resume、seasons、episodes。`, 'INVALID_ARGUMENT', 400);
       });
     },
   };
@@ -968,6 +1111,8 @@ export function apply(ctx, config) {
         limit: { type: 'integer', description: 'search 对每个索引器返回的数量上限，1-100，默认 10。' },
         category: { type: 'string', description: 'search 的 Torznab 分类过滤，例如 2000（电影）、5000（剧集）。' },
         type: { type: 'string', enum: ['search', 'tvsearch', 'movie', 'music', 'book'], description: 'search 的 Torznab 搜索类型，默认 search。' },
+        sort: { type: 'string', enum: ['default', 'seeders', 'size', 'date'], description: 'search 结果排序方式：default（原序）、seeders（按做种数降序）、size（按体积降序）、date（按发布时间降序）。' },
+        freeleechOnly: { type: 'boolean', description: 'search 是否仅保留免费（freeleech）种子，默认 false。' },
       },
       required: ['action'],
     },
@@ -1047,6 +1192,8 @@ export function apply(ctx, config) {
             limit: clampInt(args.limit, 10, 1, 100),
             category: optionalString(args.category),
             type: optionalString(args.type) || 'search',
+            sort: optionalString(args.sort) || 'default',
+            freeleechOnly: args.freeleechOnly === true,
           }, signal);
           return group ? { ...result, group: group.id, groupLabel: group.label } : result;
         }
@@ -1086,23 +1233,30 @@ export function apply(ctx, config) {
       '通过 action 选择操作：',
       'status=读取 qBittorrent 版本、Web API 版本、连接状态、传输速度与默认存储目录；',
       'list=查看种子任务列表（可选 filter 如 downloading/seeding/paused/completed/active/errored，category，hashes，limit 默认 50、最大 200）；',
+      'files=查看单个种子包含的文件列表（需要 hash）；',
+      'categories=列出 qBittorrent 已配置的分类及默认保存路径；',
       'add=通过磁力链接或 http(s) 种子地址添加下载任务（需要 urls，可多个用换行分隔；可选 savePath、category、paused 默认 false）；',
-      'pause/resume=暂停或继续种子（需要 hashes；多个用逗号或 | 分隔，all 表示全部）；',
-      'delete=删除种子任务（需要 hashes；可选 deleteFiles 默认 false，为 true 时同时删除下载的文件）。',
+      'pause/resume/recheck/reannounce=暂停、继续、校验或重新汇报 tracker（需要 hashes；多个用逗号或 | 分隔，all 表示全部）；',
+      'set_category=修改种子分类（需要 hashes，可选 category 留空则清除分类）；',
+      'set_location=修改种子保存目录（需要 hashes 与 location）；',
+      'delete=删除种子任务（需要 hashes；可选 deleteFiles 默认 false，当 deleteFiles=true 同时删除磁盘文件时必须显式传入 confirm=true）。',
       '用户名保存在插件配置，密码保存在本机 DSH 凭据库；界面、配置、参数和返回值都不会回显密码或登录会话。',
     ].join(''),
     parameters: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['status', 'list', 'add', 'pause', 'resume', 'delete'], description: '要执行的 qBittorrent 操作。' },
+        action: { type: 'string', enum: ['status', 'list', 'files', 'categories', 'add', 'pause', 'resume', 'set_category', 'set_location', 'recheck', 'reannounce', 'delete'], description: '要执行的 qBittorrent 操作。' },
         filter: { type: 'string', description: 'list 的状态过滤，例如 all、downloading、seeding、paused、completed、active、inactive、stalled、errored。' },
-        category: { type: 'string', description: 'list 的分类过滤；add 时可指定新任务的分类。' },
-        hashes: { type: 'string', description: 'list 可选的种子哈希过滤；pause/resume/delete 必填，多个用逗号或 | 分隔，all 表示全部。' },
+        category: { type: 'string', description: 'list 的分类过滤；add/set_category 时指定分类。' },
+        hash: { type: 'string', description: 'files 必填：单个种子的哈希值。' },
+        hashes: { type: 'string', description: 'list 可选；pause/resume/set_category/set_location/recheck/reannounce/delete 必填，多个用逗号或 | 分隔，all 表示全部。' },
         limit: { type: 'integer', description: 'list 返回数量上限，1-200，默认 50。' },
         urls: { type: 'string', description: 'add 必填：一个或多个 magnet: 磁力链接 / http(s) 种子地址，多个用换行分隔。' },
         savePath: { type: 'string', description: 'add 可选：保存到指定目录；留空使用 qBittorrent 默认存储目录。' },
+        location: { type: 'string', description: 'set_location 必填：新的保存目录路径。' },
         paused: { type: 'boolean', description: 'add 可选：是否以暂停状态添加，默认 false。' },
-        deleteFiles: { type: 'boolean', description: 'delete 可选：是否同时删除已下载的文件，默认 false。' },
+        deleteFiles: { type: 'boolean', description: 'delete 可选：是否同时删除已下载的文件，默认 false；为 true 时必须同时传 confirm=true。' },
+        confirm: { type: 'boolean', description: 'delete 且 deleteFiles=true 时必须显式传 true 确认删除磁盘文件。' },
       },
       required: ['action'],
     },
@@ -1165,6 +1319,8 @@ export function apply(ctx, config) {
           }));
           return { total: list.length, returned: torrents.length, torrents };
         }
+        if (action === 'files') return client.getTorrentFiles({ hash: args.hash ?? args.hashes }, signal);
+        if (action === 'categories') return client.getCategories(signal);
         if (action === 'add') {
           return client.addTorrents({
             urls: args.urls ?? args.url ?? args.magnet ?? args.links,
@@ -1175,8 +1331,17 @@ export function apply(ctx, config) {
         }
         if (action === 'pause') return client.pauseTorrents({ hashes: args.hashes }, signal);
         if (action === 'resume') return client.resumeTorrents({ hashes: args.hashes }, signal);
-        if (action === 'delete') return client.deleteTorrents({ hashes: args.hashes, deleteFiles: args.deleteFiles === true }, signal);
-        throw new ShelfError(`未知的 action：${String(action)}。可用值：status、list、add、pause、resume、delete。`, 'INVALID_ARGUMENT', 400);
+        if (action === 'set_category') return client.setCategory({ hashes: args.hashes, category: args.category }, signal);
+        if (action === 'set_location') return client.setLocation({ hashes: args.hashes, location: args.location ?? args.savePath }, signal);
+        if (action === 'recheck') return client.recheckTorrents({ hashes: args.hashes }, signal);
+        if (action === 'reannounce') return client.reannounceTorrents({ hashes: args.hashes }, signal);
+        if (action === 'delete') {
+          if (args.deleteFiles === true && args.confirm !== true) {
+            throw new ShelfError('删除种子并同时删除磁盘文件（deleteFiles=true）不可逆，必须显式传入 confirm=true 确认后才执行。', 'CONFIRM_REQUIRED', 400);
+          }
+          return client.deleteTorrents({ hashes: args.hashes, deleteFiles: args.deleteFiles === true }, signal);
+        }
+        throw new ShelfError(`未知的 action：${String(action)}。可用值：status、list、files、categories、add、pause、resume、set_category、set_location、recheck、reannounce、delete。`, 'INVALID_ARGUMENT', 400);
       });
     },
   };
@@ -1192,20 +1357,24 @@ export function apply(ctx, config) {
       'stat=查看单个路径的信息（path）；',
       'mkdir=新建文件夹（path 为新文件夹的完整路径，例如 /media/Reports）；',
       'rename=重命名（path 原路径，newName 新名称，只能是名称不能带路径分隔符）；',
-      'move/copy=移动或复制一个或多个文件/文件夹到目标目录（paths 为路径列表，destination 为目标目录）；',
-      'delete=删除一个或多个文件/文件夹（paths；删除文件夹会同时删除其中内容，QNAP 可能移动到回收站，请先确认再调用）。',
+      'move/copy=移动或复制一个或多个文件/文件夹到目标目录（paths 为路径列表，destination 为目标目录，返回 taskIds）；',
+      'task_status=查询异步 move/copy 后台任务进度（需要 pid，来自 move/copy 返回的 taskIds）；',
+      'disk_usage=查询目录或共享卷空间占用（path 默认 / 返回各共享目录信息；传具体路径返回总体积、文件数与子目录数）；',
+      'delete=删除一个或多个文件/文件夹（paths，必须显式传入 confirm=true 确认；删除文件夹会同时删除其中内容，请谨慎调用）。',
       '路径使用 File Station 的共享文件夹路径（如 /media/Reports）；也兼容 qBittorrent 返回的原始存储路径（如 /share/CACHEDEV1_DATA/media/Reports 会自动映射为 /media/Reports）。',
       '用户名保存在插件配置，密码保存在本机 DSH 凭据库；每次调用单独登录并在结束后注销，不返回密码或 SID。',
     ].join(''),
     parameters: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['shares', 'list', 'search', 'stat', 'mkdir', 'rename', 'move', 'copy', 'delete'], description: '要执行的 QNAP File Station 操作。' },
-        path: { type: 'string', description: 'list/search/stat/mkdir/rename 使用的 File Station 路径，例如 /media 或 /media/Reports；list 省略时为 /。' },
+        action: { type: 'string', enum: ['shares', 'list', 'search', 'stat', 'mkdir', 'rename', 'move', 'copy', 'task_status', 'disk_usage', 'delete'], description: '要执行的 QNAP File Station 操作。' },
+        path: { type: 'string', description: 'list/search/stat/mkdir/rename/disk_usage 使用的 File Station 路径，例如 /media 或 /media/Reports；list/disk_usage 省略时为 /。' },
         paths: { type: 'array', items: { type: 'string' }, description: 'move/copy/delete 要操作的文件或文件夹完整路径列表（多个路径必须都可访问）。' },
         keyword: { type: 'string', description: 'search 的搜索关键词（匹配文件或文件夹名称）。' },
         newName: { type: 'string', description: 'rename 的新名称，不能包含 / 或 \\。' },
         destination: { type: 'string', description: 'move/copy 的目标目录路径（目录必须已存在，如 /docs 或 /media/Reports）。' },
+        pid: { type: 'string', description: 'task_status 必填：move/copy 返回的异步任务 ID。' },
+        confirm: { type: 'boolean', description: 'delete 必填：必须显式传 true 确认删除操作。' },
         start: { type: 'integer', description: 'list/search 的起始偏移，默认 0。' },
         limit: { type: 'integer', description: 'list/search 返回数量上限，默认 100，最大 500。' },
         sort: { type: 'string', description: 'list 的排序字段，默认 filename。' },
@@ -1272,8 +1441,15 @@ export function apply(ctx, config) {
         if (action === 'rename') return client.rename({ path: requireString(args.path, 'path'), newName: requireString(args.newName, 'newName') }, signal);
         if (action === 'move') return client.move({ paths: args.paths ?? args.path, destination: requireString(args.destination, 'destination') }, signal);
         if (action === 'copy') return client.copy({ paths: args.paths ?? args.path, destination: requireString(args.destination, 'destination') }, signal);
-        if (action === 'delete') return client.remove({ paths: args.paths ?? args.path }, signal);
-        throw new ShelfError(`未知的 action：${String(action)}。可用值：shares、list、search、stat、mkdir、rename、move、copy、delete。`, 'INVALID_ARGUMENT', 400);
+        if (action === 'task_status') return client.taskStatus({ pid: args.pid }, signal);
+        if (action === 'disk_usage') return client.diskUsage({ path: optionalString(args.path) || '/' }, signal);
+        if (action === 'delete') {
+          if (args.confirm !== true) {
+            throw new ShelfError('删除 NAS 文件或文件夹存在数据丢失风险，必须显式传入 confirm=true 确认后才执行。', 'CONFIRM_REQUIRED', 400);
+          }
+          return client.remove({ paths: args.paths ?? args.path }, signal);
+        }
+        throw new ShelfError(`未知的 action：${String(action)}。可用值：shares、list、search、stat、mkdir、rename、move、copy、task_status、disk_usage、delete。`, 'INVALID_ARGUMENT', 400);
       });
     },
   };
@@ -1366,8 +1542,35 @@ export function apply(ctx, config) {
     },
   };
 
+  const mediaShelfHealthTool = {
+    name: 'media_shelf_health',
+    description: '一次性检查影音架已配置的全部服务（Jackett、qBittorrent、Emby/Jellyfin、QNAP File Station、MDCx）的连通性与延迟，只读且不暴露任何凭据。',
+    parameters: {
+      type: 'object',
+      properties: {},
+    },
+    output: {
+      schema: TOOL_OUTPUT_SCHEMA,
+      render: (_args, value) => {
+        if (!value || value.ok !== true) return [{ type: 'text', text: `影音架健康检查失败：${value?.error || '未知错误'}` }];
+        const data = value.data || {};
+        const summary = data.summary || {};
+        const lines = [`影音架健康检查：已配置 ${summary.configured ?? 0} / ${summary.total ?? 5}，正常 ${summary.healthy ?? 0}，异常 ${summary.failed ?? 0}`];
+        for (const item of Object.values(data.results || {})) {
+          if (!item.configured) lines.push(`- ${item.label}：未配置`);
+          else if (item.ok) lines.push(`- ${item.label}：正常（${item.latencyMs}ms，${item.summary}）`);
+          else lines.push(`- ${item.label}：异常（${item.latencyMs}ms，${item.error}）`);
+        }
+        return [{ type: 'text', text: lines.join('\n') }];
+      },
+    },
+    async execute(_args, exec) {
+      return runTool(() => testAllServices(exec?.signal));
+    },
+  };
+
   ctx.inject(['tools'], (toolsCtx) => {
-    for (const tool of [embyTool, jackettTool, qbittorrentTool, qnapFilesTool, mdcxTool]) {
+    for (const tool of [embyTool, jackettTool, qbittorrentTool, qnapFilesTool, mdcxTool, mediaShelfHealthTool]) {
       try {
         toolsCtx.effect(() => toolsCtx.tools.register(tool), `dsh-media-shelf: tool ${tool.name}`);
       } catch (error) {

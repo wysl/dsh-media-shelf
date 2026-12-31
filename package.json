@@ -1,9 +1,9 @@
 {
   "name": "@wysl/dsh-media-shelf",
-  "version": "0.1.5",
+  "version": "0.2.0",
   "private": false,
   "license": "SEE LICENSE IN LICENSE",
-  "description": "Connect Jackett, qBittorrent, Emby, QNAP File Station and MDCx (headless FastAPI image wysl12/mdcx-server:220250909-r3) to DSH: visual configuration, category-routed Jackett search, download/media-server/NAS tools, MDCx scraping with redacted config and WebSocket events, and full configuration backup/restore. All services must be installed, configured and running separately and reachable from the DSH host.",
+  "description": "Connect Jackett, qBittorrent, Emby/Jellyfin, QNAP File Station and MDCx (headless FastAPI image wysl12/mdcx-server:220250909-r3) to DSH: visual configuration, one-click health check, category-routed Jackett search, download/media-server/NAS tools, MDCx scraping with redacted config and WebSocket events, and optional AES-256-GCM encrypted backup/restore. All services must be installed, configured and running separately and reachable from the DSH host.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/wysl/dsh-media-shelf.git"

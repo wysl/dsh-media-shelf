@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import { apply } from '../index.js';
-import { BACKUP_FORMAT, BACKUP_SCHEMA_VERSION, validateBackup } from '../lib/backup.js';
+import { BACKUP_FORMAT, BACKUP_ENCRYPTED_FORMAT, BACKUP_SCHEMA_VERSION, validateBackup, isEncryptedBackup } from '../lib/backup.js';
 
 const API = '/plugins/dsh-media-shelf/api';
 
 const SOURCE_CONFIG = {
   embyUrl: 'http://emby.example:8096',
+  embyServerType: 'jellyfin',
   jackettUrl: 'http://jackett.example:9117',
   jackettIndexers: ['tracker-b', 'tracker-a'],
   jackettSelectedIndexers: ['tracker-a'],
@@ -125,6 +126,7 @@ test('export contains every config field and credential, and round-trips strictl
   const configRef = {
     current: {
       embyUrl: 'http://old-emby.example:8096',
+      embyServerType: 'emby',
       jackettUrl: 'http://old-jackett.example:9117',
       jackettIndexers: ['old'],
       jackettSelectedIndexers: ['old'],
@@ -161,6 +163,7 @@ test('export contains every config field and credential, and round-trips strictl
     'dsh-media-shelf/mdcx': 'mdcx-key',
   });
   assert.equal(imported.body.status.emby.url, SOURCE_CONFIG.embyUrl);
+  assert.equal(imported.body.status.emby.serverType, 'jellyfin');
   assert.equal(imported.body.status.emby.configured, true);
   assert.deepEqual(imported.body.status.jackett.selectedIndexers, ['tracker-a']);
   assert.deepEqual(imported.body.status.jackett.indexerGroups.map((group) => group.id), ['anime', 'movies', 'tv']);
@@ -282,4 +285,39 @@ test('config write failure rolls back all credential writes', async () => {
   assert.deepEqual(configRef.current, originalConfig);
   assert.deepEqual(secretsRef.current, expectedSecrets);
   assert.equal(host.calls.edit, 1);
+});
+
+test('encrypted backup exports AES-256-GCM envelope, rejects wrong passphrase, and round-trips', async () => {
+  const sourceHost = createHost({ current: structuredClone(SOURCE_CONFIG) }, { current: structuredClone(SOURCE_SECRETS) });
+  const exported = await callApi(sourceHost.handler, { method: 'POST', path: '/config/export', body: { passphrase: 'my-strong-passphrase' } });
+  assert.equal(exported.status, 200);
+  assert.equal(exported.body.encrypted, true);
+  const envelope = exported.body.backup;
+  assert.equal(envelope.format, BACKUP_ENCRYPTED_FORMAT);
+  assert.equal(isEncryptedBackup(envelope), true);
+  const rawEnvelopeText = JSON.stringify(envelope);
+  for (const secret of ['emby-key', 'jackett-key', 'qb pass', 'nas pass', 'mdcx-key', 'emby.example']) {
+    assert.ok(!rawEnvelopeText.includes(secret), `encrypted envelope must not contain ${secret}`);
+  }
+
+  const targetConfig = { current: { embyUrl: 'http://keep.example:8096', embyServerType: 'emby' } };
+  const targetSecrets = { current: { 'dsh-media-shelf/emby': 'keep-secret' } };
+  const targetHost = createHost(targetConfig, targetSecrets);
+
+  const missingPass = await callApi(targetHost.handler, { method: 'POST', path: '/config/import', body: { backup: envelope } });
+  assert.equal(missingPass.status, 400);
+  assert.equal(missingPass.body.code, 'PASSPHRASE_REQUIRED');
+  assert.equal(targetConfig.current.embyUrl, 'http://keep.example:8096');
+
+  const wrongPass = await callApi(targetHost.handler, { method: 'POST', path: '/config/import', body: { backup: envelope, passphrase: 'wrong-passphrase' } });
+  assert.equal(wrongPass.status, 400);
+  assert.equal(wrongPass.body.code, 'INVALID_PASSPHRASE');
+  assert.equal(targetSecrets.current['dsh-media-shelf/emby'], 'keep-secret');
+
+  const ok = await callApi(targetHost.handler, { method: 'POST', path: '/config/import', body: { backup: envelope, passphrase: 'my-strong-passphrase' } });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.imported, true);
+  assert.deepEqual(targetConfig.current, SOURCE_CONFIG);
+  assert.equal(targetSecrets.current['dsh-media-shelf/emby'], 'emby-key');
+  assert.equal(targetSecrets.current['dsh-media-shelf/qbittorrent'], ' qb pass ');
 });

@@ -52,6 +52,8 @@ async function startMock() {
     }
     if (func === 'createdir' || func === 'rename' || func === 'delete') return json(200, { version: '5.5.7.5282', status: 1, success: 'true' });
     if (func === 'copy' || func === 'move') return json(200, { status: 1, pid: func === 'copy' ? 20078 : 20398 });
+    if (func === 'get_background_status') return json(200, { status: 1, progress: 100 });
+    if (func === 'get_file_size') return json(200, { status: 1, total_size: 987654321, total_file: 12, total_folder: 3 });
     return json(200, { status: 99, success: 'false' });
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -105,8 +107,14 @@ test('QNAP File Station client logs in, lists shares/directories, searches, stat
 
     assert.equal((await client.stat({ path: '/media/note.txt' })).name, 'note.txt');
     assert.equal(await client.stat({ path: '/media/missing.txt' }), null);
-    assert.equal(state.logins, 6);
-    assert.equal(state.logouts, 6);
+    const task = await client.taskStatus({ pid: '20078' });
+    assert.deepEqual(task, { pid: '20078', status: 1, progress: 100, done: true });
+    const usage = await client.diskUsage({ path: '/media/media_archive' });
+    assert.deepEqual(usage, { path: '/media/media_archive', totalSize: 987654321, fileCount: 12, folderCount: 3 });
+    const rootUsage = await client.diskUsage({ path: '/' });
+    assert.equal(rootUsage.count, 2);
+    assert.equal(state.logins, 9);
+    assert.equal(state.logouts, 9);
 
     const bad = new QnapFileStationClient({ baseUrl: url, username: 'demo', password: 'wrong-secret-password', timeoutMs: 4000 });
     await assert.rejects(() => bad.test(), (error) => {

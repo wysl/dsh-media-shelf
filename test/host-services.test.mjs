@@ -118,6 +118,9 @@ test('Host tools emby, qbittorrent, and qnap_files execute and render outputs cl
       res.end(JSON.stringify(data));
     };
     // Emby endpoints
+    if (u.pathname === '/emby/System/Info' && u.searchParams.get('api_key') === 'emby-secret') {
+      return json(200, { ServerName: 'MockEmby', Version: '4.8.0', Id: 's1' });
+    }
     if (u.pathname === '/emby/Items' && u.searchParams.get('api_key') === 'emby-secret') {
       return json(200, { Items: [{ Id: 'm1', Name: 'Frieren', Type: 'Series', ProductionYear: 2023 }], TotalRecordCount: 1 });
     }
@@ -125,6 +128,10 @@ test('Host tools emby, qbittorrent, and qnap_files execute and render outputs cl
       seenRefresh.push(Object.fromEntries(u.searchParams));
       res.writeHead(204);
       return res.end();
+    }
+    if (u.pathname === '/api/v2/torrents/delete' && req.method === 'POST') {
+      res.writeHead(200);
+      return res.end('');
     }
     // qBittorrent endpoints
     if (u.pathname === '/api/v2/auth/login') {
@@ -153,6 +160,9 @@ test('Host tools emby, qbittorrent, and qnap_files execute and render outputs cl
     }
     if (u.pathname === '/cgi-bin/filemanager/utilRequest.cgi' && u.searchParams.get('func') === 'get_tree') {
       return json(200, [{ id: '/media', text: 'media', real_total: 3 }]);
+    }
+    if (u.pathname === '/cgi-bin/filemanager/utilRequest.cgi' && u.searchParams.get('func') === 'delete') {
+      return json(200, { status: 1, success: 'true' });
     }
     res.writeHead(404);
     res.end('not found');
@@ -199,6 +209,36 @@ test('Host tools emby, qbittorrent, and qnap_files execute and render outputs cl
     const qnapShares = await host.tools.qnap_files.execute({ action: 'shares' }, {});
     assert.equal(qnapShares.ok, true);
     assert.match(host.tools.qnap_files.output.render({ action: 'shares' }, qnapShares)[0].text, /\/media/);
+
+    // Destructive actions require explicit confirm=true
+    const qbDeleteBlocked = await host.tools.qbittorrent.execute({ action: 'delete', hashes: 'a'.repeat(40), deleteFiles: true }, {});
+    assert.equal(qbDeleteBlocked.ok, false);
+    assert.match(qbDeleteBlocked.error, /confirm=true/);
+    const qbDeleteOk = await host.tools.qbittorrent.execute({ action: 'delete', hashes: 'a'.repeat(40), deleteFiles: true, confirm: true }, {});
+    assert.equal(qbDeleteOk.ok, true);
+
+    const qnapDeleteBlocked = await host.tools.qnap_files.execute({ action: 'delete', paths: ['/media/old.mkv'] }, {});
+    assert.equal(qnapDeleteBlocked.ok, false);
+    assert.match(qnapDeleteBlocked.error, /confirm=true/);
+    const qnapDeleteOk = await host.tools.qnap_files.execute({ action: 'delete', paths: ['/media/old.mkv'], confirm: true }, {});
+    assert.equal(qnapDeleteOk.ok, true);
+
+    // Health check endpoint and media_shelf_health tool
+    const healthApi = await callApi(host.handler, { method: 'POST', path: '/health/test-all', body: {} });
+    assert.equal(healthApi.status, 200);
+    assert.equal(healthApi.body.summary.configured, 3);
+    assert.equal(healthApi.body.summary.healthy, 3);
+    assert.equal(healthApi.body.summary.failed, 0);
+    assert.equal(healthApi.body.results.emby.ok, true);
+    assert.equal(healthApi.body.results.qbittorrent.ok, true);
+    assert.equal(healthApi.body.results.qnap.ok, true);
+    assert.equal(healthApi.body.results.jackett.configured, false);
+    assert.equal(healthApi.body.results.mdcx.configured, false);
+    assert.ok(!JSON.stringify(healthApi.body).includes('emby-secret'));
+
+    const healthTool = await host.tools.media_shelf_health.execute({}, {});
+    assert.equal(healthTool.ok, true);
+    assert.match(host.tools.media_shelf_health.output.render({}, healthTool)[0].text, /已配置 3 \/ 5，正常 3，异常 0/);
   } finally {
     server.close();
   }

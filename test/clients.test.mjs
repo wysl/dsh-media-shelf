@@ -35,11 +35,14 @@ test('Emby client covers search, detail, sessions, playback, refresh and library
     if (req.method === 'GET' && u.pathname === '/emby/Sessions') return send(200, [{ Id: 'sess1', UserName: 'Leon', DeviceName: 'TV', Client: 'Emby', NowPlayingItem: { Id: 'm1', Name: '测试电影', Type: 'Movie' }, PlayState: { PositionTicks: 100, IsPaused: false, PlayMethod: 'DirectPlay' } }]);
     if (req.method === 'GET' && u.pathname === '/emby/Sessions/sess1') return send(200, { Id: 'sess1', UserName: 'Leon', NowPlayingItem: { Id: 'm1', Name: '测试电影' } });
     if (req.method === 'POST' && /^\/emby\/Sessions\/sess1\/Playing\/(Pause|Unpause|Stop|NextTrack|PreviousTrack|Seek)$/.test(u.pathname)) { send(204); return; }
+    if (req.method === 'POST' && u.pathname === '/emby/Sessions/sess1/Playing') { send(204); return; }
     if (req.method === 'POST' && u.pathname === '/emby/Library/Refresh') { send(204); return; }
     if (req.method === 'POST' && u.pathname === '/emby/Items/m1/Refresh') { send(204); return; }
     if (req.method === 'GET' && u.pathname === '/emby/Users') return send(200, [{ Id: 'u1', Name: 'Leon', ServerId: 'srv1', Policy: { IsDisabled: false } }]);
     if (req.method === 'GET' && u.pathname === '/emby/Users/u1/Views') return send(200, { Items: [{ Id: 'v1', Name: '电影', Type: 'CollectionFolder', CollectionType: 'movies' }] });
     if (req.method === 'GET' && u.pathname === '/emby/Users/u1/Items') return send(200, { Items: [{ Id: 'm1', Name: '测试电影', Type: 'Movie' }], TotalRecordCount: 1 });
+    if (req.method === 'GET' && u.pathname === '/emby/Users/u1/Items/Latest') return send(200, [{ Id: 'm2', Name: '最新电影', Type: 'Movie', ProductionYear: 2026 }]);
+    if (req.method === 'GET' && u.pathname === '/emby/Users/u1/Items/Resume') return send(200, { Items: [{ Id: 'm1', Name: '测试电影', Type: 'Movie' }], TotalRecordCount: 1 });
     if (req.method === 'GET' && u.pathname === '/emby/Shows/s1/Seasons') return send(200, { Items: [{ Id: 'sea1', Name: '第 1 季', Type: 'Season', IndexNumber: 1, SeriesId: 's1' }] });
     if (req.method === 'GET' && u.pathname === '/emby/Shows/s1/Episodes') return send(200, { Items: [{ Id: 'e1', Name: '第 1 集', Type: 'Episode', IndexNumber: 1, SeasonId: 'sea1', SeriesId: 's1' }] });
     send(404, { Message: 'not found' });
@@ -47,7 +50,7 @@ test('Emby client covers search, detail, sessions, playback, refresh and library
   try {
     const client = new EmbyClient({ baseUrl: url, apiKey: 'secret-key-123', timeoutMs: 4000 });
     const info = await client.test();
-    assert.deepEqual(info, { name: 'MockEmby', version: '4.8.0.1', id: 'srv1' });
+    assert.deepEqual(info, { name: 'MockEmby', version: '4.8.0.1', id: 'srv1', serverType: 'emby' });
     const search = await client.search({ query: '测试', itemTypes: 'Movie,Series', limit: 10 });
     assert.equal(search.count, 1);
     assert.equal(search.items[0].name, '测试电影');
@@ -89,6 +92,18 @@ test('Emby client covers search, detail, sessions, playback, refresh and library
     assert.equal(views.views[0].collectionType, 'movies');
     const items = await client.getItems({ userId: 'u1', parentId: 'v1' });
     assert.equal(items.items[0].id, 'm1');
+    const play = await client.play({ sessionId: 'sess1', itemIds: ['m1', 'm2'], playCommand: 'PlayNow', startPositionTicks: 50000000 });
+    assert.equal(play.httpStatus, 204);
+    const playReq = seen.find((s) => s.path === '/emby/Sessions/sess1/Playing');
+    assert.equal(playReq.params.ItemIds, 'm1,m2');
+    assert.equal(playReq.params.PlayCommand, 'PlayNow');
+    assert.equal(playReq.params.StartPositionTicks, '50000000');
+    const latest = await client.getLatest({ userId: 'u1', limit: 5 });
+    assert.equal(latest.count, 1);
+    assert.equal(latest.items[0].name, '最新电影');
+    const resume = await client.getResume({ userId: 'u1', limit: 5 });
+    assert.equal(resume.count, 1);
+    assert.equal(resume.items[0].id, 'm1');
     const seasons = await client.getSeasons({ seriesId: 's1', userId: 'u1' });
     assert.equal(seasons.items[0].indexNumber, 1);
     const episodes = await client.getEpisodes({ seriesId: 's1', seasonId: 'sea1', userId: 'u1' });
@@ -217,6 +232,59 @@ test('JackettClient.searchMany bounds concurrency and preserves order', async ()
     const result = await client.searchMany({ query: 'test', indexers, concurrency: 3 });
     assert.ok(peak <= 3, `expected peak concurrency <= 3, got ${peak}`);
     assert.deepEqual(result.items.map((item) => item.title), indexers.map((id) => `Hit ${id}`));
+  } finally {
+    server.close();
+  }
+});
+
+test('EmbyClient jellyfin mode uses root paths and X-Emby-Token header without api_key query', async () => {
+  const seen = [];
+  const { server, url } = await listen((req, res) => {
+    const u = new URL(req.url, 'http://localhost');
+    seen.push({ path: u.pathname, queryKey: u.searchParams.get('api_key'), headerToken: req.headers['x-emby-token'] });
+    if (req.headers['x-emby-token'] !== 'jf-secret-token') {
+      res.writeHead(401, { 'content-type': 'application/json' });
+      return res.end(JSON.stringify({ message: 'Unauthorized' }));
+    }
+    if (u.pathname === '/System/Info') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      return res.end(JSON.stringify({ ServerName: 'MyJellyfin', Version: '10.10.0', Id: 'jf1' }));
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  try {
+    const client = new EmbyClient({ baseUrl: url, apiKey: 'jf-secret-token', serverType: 'jellyfin', timeoutMs: 4000 });
+    const info = await client.test();
+    assert.deepEqual(info, { name: 'MyJellyfin', version: '10.10.0', id: 'jf1', serverType: 'jellyfin' });
+    assert.equal(seen[0].path, '/System/Info');
+    assert.equal(seen[0].queryKey, null);
+    assert.equal(seen[0].headerToken, 'jf-secret-token');
+  } finally {
+    server.close();
+  }
+});
+
+test('JackettClient supports sort (seeders/size/date) and freeleechOnly filtering', async () => {
+  const rss = `<?xml version="1.0"?><rss xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel>
+    <item><title>Small Old</title><size>1000</size><pubDate>Mon, 01 Jan 2024 00:00:00 +0000</pubDate><torznab:attr name="seeders" value="5"/><torznab:attr name="downloadvolumefactor" value="1"/></item>
+    <item><title>Free Popular</title><size>5000</size><pubDate>Wed, 01 Jan 2025 00:00:00 +0000</pubDate><torznab:attr name="seeders" value="99"/><torznab:attr name="downloadvolumefactor" value="0"/></item>
+    <item><title>Huge Newest</title><size>9000</size><pubDate>Thu, 01 Jan 2026 00:00:00 +0000</pubDate><torznab:attr name="seeders" value="20"/><torznab:attr name="downloadvolumefactor" value="1"/></item>
+  </channel></rss>`;
+  const { server, url } = await listen((_req, res) => {
+    res.writeHead(200, { 'content-type': 'application/rss+xml' });
+    res.end(rss);
+  });
+  try {
+    const client = new JackettClient({ baseUrl: url, apiKey: 'jk-key', timeoutMs: 4000 });
+    const bySeeders = await client.search({ query: 'x', sort: 'seeders' });
+    assert.deepEqual(bySeeders.items.map((i) => i.title), ['Free Popular', 'Huge Newest', 'Small Old']);
+    const bySize = await client.search({ query: 'x', sort: 'size' });
+    assert.deepEqual(bySize.items.map((i) => i.title), ['Huge Newest', 'Free Popular', 'Small Old']);
+    const byDate = await client.search({ query: 'x', sort: 'date' });
+    assert.deepEqual(byDate.items.map((i) => i.title), ['Huge Newest', 'Free Popular', 'Small Old']);
+    const freeOnly = await client.search({ query: 'x', freeleechOnly: true });
+    assert.deepEqual(freeOnly.items.map((i) => i.title), ['Free Popular']);
   } finally {
     server.close();
   }

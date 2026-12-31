@@ -1,4 +1,4 @@
-/* dsh-media-shelf 0.1.5 — Client half (no build step, no external runtime imports). */
+/* dsh-media-shelf 0.2.0 — Client half (no build step, no external runtime imports). */
 window.__ModuleLoader__.load({
   id: '@wysl/dsh-media-shelf',
   factory(require) {
@@ -40,18 +40,21 @@ window.__ModuleLoader__.load({
         saving: '保存中…',
         saved: '已保存',
         embyTitle: '媒体服务器',
-        embyDesc: '前置工具：Emby（需服务器地址与 API Key）· 搜索媒体库、查看活跃会话、远程控制播放、刷新媒体库。',
+        embyDesc: '前置工具：Emby 或 Jellyfin（需服务器地址与 API Key）· 搜索媒体库、最近入库、继续观看、推送播放与远程控制、刷新媒体库。',
+        embyTypeLabel: '服务类型',
+        embyTypeEmby: 'Emby',
+        embyTypeJellyfin: 'Jellyfin',
         embyConfigured: '已配置',
         embyUnconfigured: '未配置',
         embyUrlLabel: '服务器地址',
         embyUrlPlaceholder: 'http://192.168.1.10:8096',
-        embyUrlHelp: 'Emby 根地址，不要带 /emby 路径后缀。',
+        embyUrlHelp: 'Emby / Jellyfin 根地址，不要带 /emby 路径后缀。',
         embyKeyLabel: 'API Key',
-        embyKeyPlaceholder: '粘贴 Emby API Key',
+        embyKeyPlaceholder: '粘贴 Emby / Jellyfin API Key',
         embyKeySavedPlaceholder: '已保存密钥；留空则保持不变',
         embyTest: '测试连接',
         embyTesting: '正在测试…',
-        embySaved: '已保存 Emby 配置。',
+        embySaved: '已保存媒体服务器配置。',
         embyTestSuccess: '连接成功：',
         jackettTitle: '索引器',
         jackettDesc: '前置工具：Jackett（需 API Key 并已配置索引器）· 通过 Torznab 搜索多个 tracker 索引器，返回标题、大小、做种数与来源。',
@@ -160,12 +163,14 @@ window.__ModuleLoader__.load({
         prereqMdcxPort: '容器端口 8000（例如映射到宿主机 30892:8000）。',
         prereqMdcxRest: '提供根地址与 API Key，并已在 MDCx 内配置媒体目录、下载器、数据源与输出/整理规则；/media 需在允许访问的目录内。',
         backupTitle: '配置备份与恢复',
-        backupHint: '导出全部连接配置与凭据（包含 API Key 和密码，请妥善保管）；导入会完整覆盖当前配置，缺少字段或格式不匹配时不会导入任何内容。',
+        backupHint: '导出全部连接配置与凭据；填写口令时使用 AES-256-GCM 加密导出，留空则为明文 JSON（请妥善保管）。导入加密备份时请先在下方填写对应口令。',
+        backupPassphrasePlaceholder: '可选：加密 / 解密口令（至少 4 位，留空则导出明文）',
         backupExport: '导出配置',
         backupExporting: '正在导出…',
         backupImport: '导入配置',
         backupImporting: '正在导入…',
         backupExportSuccess: '已导出全部配置与凭据，请妥善保管备份文件。',
+        backupExportEncryptedSuccess: '已使用口令加密导出全部配置与凭据（AES-256-GCM）。',
         backupExportFailed: '导出失败：后台返回的数据不完整。',
         backupReadFailed: '无法读取备份文件，请选择有效的 JSON 文件。',
         backupTooLarge: '备份文件过大（上限 512 KB）。',
@@ -174,6 +179,11 @@ window.__ModuleLoader__.load({
         backupImportCancelled: '已取消导入。',
         backupImportSuccess: '导入成功：全部配置与凭据已恢复。',
         backupImportFailed: '导入失败：后台返回的数据不完整。',
+        healthTestAll: '全部测试',
+        healthTesting: '正在检测…',
+        healthSummary: '已配置 {configured} 项：正常 {healthy}，异常 {failed}',
+        healthNoneConfigured: '暂无已配置的服务，请先展开下方卡片完成配置。',
+        healthUnconfigured: '未配置',
       },
       en: {
         nav: 'Media shelf',
@@ -188,18 +198,21 @@ window.__ModuleLoader__.load({
         saving: 'Saving…',
         saved: 'Saved',
         embyTitle: 'Media server',
-        embyDesc: 'Prerequisite: Emby (server URL and API key required) · Search the library, view active sessions, control playback, and refresh the library.',
+        embyDesc: 'Prerequisite: Emby or Jellyfin (server URL and API key required) · Search the library, browse latest/resume, push playback & remote control, and refresh.',
+        embyTypeLabel: 'Server type',
+        embyTypeEmby: 'Emby',
+        embyTypeJellyfin: 'Jellyfin',
         embyConfigured: 'Configured',
         embyUnconfigured: 'Not configured',
         embyUrlLabel: 'Server URL',
         embyUrlPlaceholder: 'http://192.168.1.10:8096',
-        embyUrlHelp: 'Emby root URL, without the /emby path suffix.',
+        embyUrlHelp: 'Emby or Jellyfin root URL, without the /emby path suffix.',
         embyKeyLabel: 'API key',
-        embyKeyPlaceholder: 'Paste the Emby API key',
+        embyKeyPlaceholder: 'Paste the Emby / Jellyfin API key',
         embyKeySavedPlaceholder: 'Key saved; leave blank to keep it',
         embyTest: 'Test connection',
         embyTesting: 'Testing…',
-        embySaved: 'Emby configuration saved.',
+        embySaved: 'Media server configuration saved.',
         embyTestSuccess: 'Connected: ',
         jackettTitle: 'Indexer',
         jackettDesc: 'Prerequisite: Jackett (API key and configured indexers required) · Search tracker indexers through Torznab and get titles, sizes, seeders, and sources.',
@@ -308,12 +321,14 @@ window.__ModuleLoader__.load({
         prereqMdcxPort: 'Container port 8000 (for example mapped as host 30892:8000).',
         prereqMdcxRest: 'Provide its root URL and API key, and configure the media directory, downloader, data sources and output/organization rules inside MDCx; /media must be inside its allowed directories.',
         backupTitle: 'Configuration backup and restore',
-        backupHint: 'Export all connection settings and credentials (includes API keys and passwords; keep the file safe). Import fully replaces the current configuration; missing fields or a format mismatch reject the whole import.',
+        backupHint: 'Export all connection settings and credentials. Enter an optional passphrase to encrypt with AES-256-GCM, or leave blank for plaintext JSON. Enter the passphrase before importing an encrypted backup.',
+        backupPassphrasePlaceholder: 'Optional passphrase (4+ chars; leave blank for plaintext)',
         backupExport: 'Export configuration',
         backupExporting: 'Exporting…',
         backupImport: 'Import configuration',
         backupImporting: 'Importing…',
         backupExportSuccess: 'All settings and credentials were exported. Keep the backup file safe.',
+        backupExportEncryptedSuccess: 'All settings and credentials were exported with AES-256-GCM encryption.',
         backupExportFailed: 'Export failed: the backend returned incomplete data.',
         backupReadFailed: 'Could not read the backup file. Choose a valid JSON file.',
         backupTooLarge: 'The backup file is too large (512 KB maximum).',
@@ -322,6 +337,11 @@ window.__ModuleLoader__.load({
         backupImportCancelled: 'Import cancelled.',
         backupImportSuccess: 'Import complete: all settings and credentials were restored.',
         backupImportFailed: 'Import failed: the backend returned incomplete data.',
+        healthTestAll: 'Test all',
+        healthTesting: 'Checking…',
+        healthSummary: '{configured} configured: {healthy} healthy, {failed} failed',
+        healthNoneConfigured: 'No services are configured yet. Expand a card below to configure one.',
+        healthUnconfigured: 'Not configured',
       },
     };
 
@@ -448,11 +468,18 @@ window.__ModuleLoader__.load({
       '.dms-prereqText{min-width:0;color:var(--dsw-alias-label-primary);overflow-wrap:anywhere}',
       '.dms-code{font-family:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;font-size:11.5px;padding:1px 5px;margin:0 2px;border-radius:5px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);overflow-wrap:anywhere}',
       '.dms-prereqLine{display:block}',
-      '.dms-backupBar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;border-radius:12px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1)}',
+      '.dms-backupBar{display:flex;flex-direction:column;gap:10px;padding:12px 14px;border-radius:12px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1)}',
+      '.dms-backupRow{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}',
       '.dms-backupText{flex:1 1 260px;min-width:0}',
       '.dms-backupTitle{font-size:13px;font-weight:600;line-height:1.45}',
       '.dms-backupHint{margin-top:2px;font-size:11.5px;line-height:1.55;color:var(--dsw-alias-label-secondary)}',
       '.dms-backupActions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
+      '.dms-backupPassRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
+      '.dms-backupPassRow .dms-input{flex:1 1 240px;height:32px;font-size:12.5px}',
+      '.dms-healthStrip{display:flex;flex-wrap:wrap;gap:6px;padding-top:4px;border-top:1px solid var(--dsw-alias-border-l2)}',
+      '.dms-healthPill{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;font-size:11.5px;line-height:1.4;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary)}',
+      '.dms-healthPill--ok{color:var(--dsw-alias-label-primary);border-color:color-mix(in srgb,var(--dsw-alias-state-success-primary) 35%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 11%,transparent)}',
+      '.dms-healthPill--err{color:var(--dsw-alias-state-error-primary);border-color:color-mix(in srgb,var(--dsw-alias-state-error-primary) 35%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 9%,transparent)}',
       '.dms-backupFeedback{margin-top:-6px}',
       '.dms-spinner{width:12px;height:12px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;display:inline-block;flex:none;animation:dms-spin .7s linear infinite}',
       '@keyframes dms-spin{to{transform:rotate(360deg)}}',
@@ -721,6 +748,7 @@ window.__ModuleLoader__.load({
     function EmbyCard({ status, t, onStatus }) {
       const emby = status.emby || {};
       const [url, setUrl] = useState(emby.url || '');
+      const [serverType, setServerType] = useState(emby.serverType === 'jellyfin' ? 'jellyfin' : 'emby');
       const [apiKey, setApiKey] = useState('');
       const [clearKey, setClearKey] = useState(false);
       const [pending, setPending] = useState(null);
@@ -732,9 +760,9 @@ window.__ModuleLoader__.load({
         setPending('test');
         setFeedback(null);
         try {
-          const result = await apiRequest('/emby/test', { method: 'POST', body: { url, apiKey } });
+          const result = await apiRequest('/emby/test', { method: 'POST', body: { url, serverType, apiKey } });
           const info = result.info || {};
-          let text = t('embyTestSuccess') + (info.name || 'Emby');
+          let text = t('embyTestSuccess') + (info.name || (serverType === 'jellyfin' ? 'Jellyfin' : 'Emby'));
           if (info.version) text += ' · v' + info.version;
           setFeedback({ kind: 'success', text });
         } catch (error) {
@@ -749,9 +777,10 @@ window.__ModuleLoader__.load({
         setPending('save');
         setFeedback(null);
         try {
-          const next = await apiRequest('/emby/save', { method: 'POST', body: { url, apiKey, clearKey } });
+          const next = await apiRequest('/emby/save', { method: 'POST', body: { url, serverType, apiKey, clearKey } });
           onStatus(next);
           setUrl(next.emby?.url || '');
+          setServerType(next.emby?.serverType === 'jellyfin' ? 'jellyfin' : 'emby');
           setApiKey('');
           setClearKey(false);
           setFeedback({ kind: 'success', text: t('embySaved') });
@@ -772,6 +801,19 @@ window.__ModuleLoader__.load({
       },
         h(React.Fragment, null,
         h('div', { className: 'dms-fields' },
+          h('div', { className: 'dms-field' },
+            h('label', { className: 'dms-label', htmlFor: 'dms-emby-type' }, t('embyTypeLabel')),
+            h('select', {
+              id: 'dms-emby-type',
+              className: 'dms-select',
+              value: serverType,
+              onChange: (event) => setServerType(event.target.value === 'jellyfin' ? 'jellyfin' : 'emby'),
+              disabled,
+            },
+              h('option', { value: 'emby' }, t('embyTypeEmby')),
+              h('option', { value: 'jellyfin' }, t('embyTypeJellyfin'))
+            )
+          ),
           h('div', { className: 'dms-field' },
             h('label', { className: 'dms-label', htmlFor: 'dms-emby-url' }, t('embyUrlLabel')),
             h('input', {
@@ -1552,7 +1594,10 @@ window.__ModuleLoader__.load({
       const [loading, setLoading] = useState(true);
       const [loadError, setLoadError] = useState(null);
       const [backupBusy, setBackupBusy] = useState(null);
+      const [backupPassphrase, setBackupPassphrase] = useState('');
       const [backupFeedback, setBackupFeedback] = useState(null);
+      const [healthBusy, setHealthBusy] = useState(false);
+      const [healthReport, setHealthReport] = useState(null);
       const [formRevision, setFormRevision] = useState(0);
       const fileInputRef = useRef(null);
 
@@ -1571,10 +1616,35 @@ window.__ModuleLoader__.load({
 
       useEffect(() => { load(); }, []);
 
-      function backupFileName() {
+      function backupFileName(encrypted) {
         const now = new Date();
         const pad = (value) => String(value).padStart(2, '0');
-        return `dsh-media-shelf-backup-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}.json`;
+        const suffix = encrypted ? '.enc.json' : '.json';
+        return `dsh-media-shelf-backup-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}${suffix}`;
+      }
+
+      async function handleTestAll() {
+        if (healthBusy) return;
+        setHealthBusy(true);
+        setBackupFeedback(null);
+        try {
+          const report = await apiRequest('/health/test-all', { method: 'POST', body: {} });
+          setHealthReport(report);
+          const s = report.summary || {};
+          if (!s.configured) {
+            setBackupFeedback({ kind: 'info', text: t('healthNoneConfigured') });
+          } else {
+            const text = t('healthSummary')
+              .replace('{configured}', String(s.configured))
+              .replace('{healthy}', String(s.healthy))
+              .replace('{failed}', String(s.failed));
+            setBackupFeedback({ kind: s.failed > 0 ? 'error' : 'success', text });
+          }
+        } catch (error) {
+          setBackupFeedback({ kind: 'error', text: error?.message || '健康检查失败' });
+        } finally {
+          setHealthBusy(false);
+        }
       }
 
       async function handleExport() {
@@ -1582,19 +1652,20 @@ window.__ModuleLoader__.load({
         setBackupBusy('export');
         setBackupFeedback(null);
         try {
-          const data = await apiRequest('/config/export', { method: 'POST', body: {} });
+          const body = backupPassphrase.length > 0 ? { passphrase: backupPassphrase } : {};
+          const data = await apiRequest('/config/export', { method: 'POST', body });
           if (!data || !data.backup || typeof data.backup !== 'object') throw new Error(t('backupExportFailed'));
           const blob = new Blob([JSON.stringify(data.backup, null, 2)], { type: 'application/json;charset=utf-8' });
           const url = URL.createObjectURL(blob);
           const link = document.createElement('a');
           link.href = url;
-          link.download = backupFileName();
+          link.download = backupFileName(data.encrypted === true);
           link.style.display = 'none';
           document.body.appendChild(link);
           link.click();
           link.remove();
           setTimeout(() => URL.revokeObjectURL(url), 1000);
-          setBackupFeedback({ kind: 'success', text: t('backupExportSuccess') });
+          setBackupFeedback({ kind: 'success', text: data.encrypted === true ? t('backupExportEncryptedSuccess') : t('backupExportSuccess') });
         } catch (error) {
           setBackupFeedback({ kind: 'error', text: error?.message || t('backupExportFailed') });
         } finally {
@@ -1628,7 +1699,9 @@ window.__ModuleLoader__.load({
             return;
           }
           setBackupBusy('import');
-          const data = await apiRequest('/config/import', { method: 'POST', body: { backup: parsed } });
+          const payload = { backup: parsed };
+          if (backupPassphrase.length > 0) payload.passphrase = backupPassphrase;
+          const data = await apiRequest('/config/import', { method: 'POST', body: payload });
           if (!data || !data.status) throw new Error(t('backupImportFailed'));
           setStatus(data.status);
           setFormRevision((value) => value + 1);
@@ -1655,39 +1728,82 @@ window.__ModuleLoader__.load({
               : h(React.Fragment, null,
                   h(PrerequisitesCard, { t }),
                   h('div', { className: 'dms-backupBar' },
-                    h('div', { className: 'dms-backupText' },
-                      h('div', { className: 'dms-backupTitle' }, t('backupTitle')),
-                      h('div', { className: 'dms-backupHint' }, t('backupHint'))
+                    h('div', { className: 'dms-backupRow' },
+                      h('div', { className: 'dms-backupText' },
+                        h('div', { className: 'dms-backupTitle' }, t('backupTitle')),
+                        h('div', { className: 'dms-backupHint' }, t('backupHint'))
+                      ),
+                      h('div', { className: 'dms-backupActions' },
+                        h('button', {
+                          type: 'button',
+                          className: 'dms-btn',
+                          onClick: handleTestAll,
+                          disabled: healthBusy || backupBusy !== null,
+                        },
+                          healthBusy ? h(Spinner) : h(CheckCircleIcon, { size: 15 }),
+                          healthBusy ? t('healthTesting') : t('healthTestAll')
+                        ),
+                        h('button', {
+                          type: 'button',
+                          className: 'dms-btn',
+                          onClick: handleExport,
+                          disabled: backupBusy !== null,
+                        },
+                          backupBusy === 'export' ? h(Spinner) : h(ExportIcon, { size: 15 }),
+                          backupBusy === 'export' ? t('backupExporting') : t('backupExport')
+                        ),
+                        h('button', {
+                          type: 'button',
+                          className: 'dms-btn',
+                          onClick: () => { if (fileInputRef.current) fileInputRef.current.click(); },
+                          disabled: backupBusy !== null,
+                        },
+                          backupBusy === 'import' ? h(Spinner) : h(ImportIcon, { size: 15 }),
+                          backupBusy === 'import' ? t('backupImporting') : t('backupImport')
+                        ),
+                        h('input', {
+                          ref: fileInputRef,
+                          type: 'file',
+                          accept: '.json,application/json',
+                          style: { display: 'none' },
+                          tabIndex: -1,
+                          'aria-hidden': true,
+                          onChange: handleImportFile,
+                        })
+                      )
                     ),
-                    h('div', { className: 'dms-backupActions' },
-                      h('button', {
-                        type: 'button',
-                        className: 'dms-btn',
-                        onClick: handleExport,
-                        disabled: backupBusy !== null,
-                      },
-                        backupBusy === 'export' ? h(Spinner) : h(ExportIcon, { size: 15 }),
-                        backupBusy === 'export' ? t('backupExporting') : t('backupExport')
-                      ),
-                      h('button', {
-                        type: 'button',
-                        className: 'dms-btn',
-                        onClick: () => { if (fileInputRef.current) fileInputRef.current.click(); },
-                        disabled: backupBusy !== null,
-                      },
-                        backupBusy === 'import' ? h(Spinner) : h(ImportIcon, { size: 15 }),
-                        backupBusy === 'import' ? t('backupImporting') : t('backupImport')
-                      ),
+                    h('div', { className: 'dms-backupPassRow' },
                       h('input', {
-                        ref: fileInputRef,
-                        type: 'file',
-                        accept: '.json,application/json',
-                        style: { display: 'none' },
-                        tabIndex: -1,
-                        'aria-hidden': true,
-                        onChange: handleImportFile,
+                        type: 'password',
+                        className: 'dms-input',
+                        value: backupPassphrase,
+                        onChange: (event) => setBackupPassphrase(event.target.value),
+                        placeholder: t('backupPassphrasePlaceholder'),
+                        disabled: backupBusy !== null,
+                        autoComplete: 'off',
+                        spellCheck: false,
                       })
-                    )
+                    ),
+                    healthReport && healthReport.results
+                      ? h('div', { className: 'dms-healthStrip' },
+                          Object.entries(healthReport.results).map(([key, item]) => {
+                            const cls = !item.configured
+                              ? 'dms-healthPill'
+                              : item.ok
+                                ? 'dms-healthPill dms-healthPill--ok'
+                                : 'dms-healthPill dms-healthPill--err';
+                            const detail = !item.configured
+                              ? t('healthUnconfigured')
+                              : item.ok
+                                ? `${item.latencyMs}ms · ${item.summary}`
+                                : `${item.latencyMs}ms · ${item.error}`;
+                            return h('span', { key, className: cls, title: detail },
+                              h('strong', null, item.label),
+                              h('span', null, detail)
+                            );
+                          })
+                        )
+                      : null
                   ),
                   backupFeedback ? h('div', { className: 'dms-backupFeedback' }, h(Feedback, { feedback: backupFeedback })) : null,
                   h(JackettCard, { key: `jackett:${formRevision}`, status, t, onStatus: setStatus }),
