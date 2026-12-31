@@ -1,5 +1,6 @@
 # dsh-media-shelf bundle: one Host plugin serves the visual settings API and
-# the `emby` / `jackett` agent tools; its client half adds the settings page.
+# the `jackett`, `qbittorrent`, `emby`, `qnap_files` and `mdcx` agent tools;
+# its client half adds the plugin detail configuration page.
 - insert:
     - id: dsh-media-shelf
       name: '@wysl/dsh-media-shelf'

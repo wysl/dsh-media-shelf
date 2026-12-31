@@ -668,9 +668,10 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function ClearKeyOption({ hasKey, clearKey, setClearKey, keyDraft, disabled, t, label }) {
+    function ClearKeyOption({ hasKey, clearKey, setClearKey, keyDraft, disabled, t, label, preserveWhitespace = false }) {
       if (!hasKey) return null;
-      const blocked = disabled || keyDraft.trim() !== '';
+      const hasDraft = preserveWhitespace ? keyDraft !== '' : keyDraft.trim() !== '';
+      const blocked = disabled || hasDraft;
       return h('div', { className: 'dms-optionRow' },
         h('label', { className: `dms-check${blocked ? ' dms-check--disabled' : ''}` },
           h('input', {
@@ -792,7 +793,7 @@ window.__ModuleLoader__.load({
             id: 'dms-emby-key',
             label: t('embyKeyLabel'),
             value: apiKey,
-            onChange: setApiKey,
+            onChange: (value) => { setApiKey(value); if (value.trim() !== '') setClearKey(false); },
             placeholder: emby.hasKey ? t('embyKeySavedPlaceholder') : t('embyKeyPlaceholder'),
             disabled,
             t,
@@ -1037,7 +1038,7 @@ window.__ModuleLoader__.load({
             id: 'dms-jackett-key',
             label: t('jackettKeyLabel'),
             value: apiKey,
-            onChange: setApiKey,
+            onChange: (value) => { setApiKey(value); if (value.trim() !== '') setClearKey(false); },
             placeholder: jackett.hasKey ? t('jackettKeySavedPlaceholder') : t('jackettKeyPlaceholder'),
             disabled,
             t,
@@ -1250,7 +1251,7 @@ window.__ModuleLoader__.load({
             id: 'dms-qb-password',
             label: t('qbPasswordLabel'),
             value: password,
-            onChange: (value) => { setPassword(value); resetInfo(); },
+            onChange: (value) => { setPassword(value); if (value !== '') setClearPassword(false); resetInfo(); },
             placeholder: qb.hasPassword ? t('qbPasswordSavedPlaceholder') : t('qbPasswordPlaceholder'),
             disabled,
             t,
@@ -1263,6 +1264,7 @@ window.__ModuleLoader__.load({
             disabled,
             t,
             label: t('qbClearPassword'),
+            preserveWhitespace: true,
           }),
           h('div', { className: 'dms-pathBox' },
             h('span', { className: 'dms-pathLabel' }, t('qbPathLabel')),
@@ -1381,7 +1383,7 @@ window.__ModuleLoader__.load({
               id: 'dms-qnap-password',
               label: t('qnapPasswordLabel'),
               value: password,
-              onChange: setPassword,
+              onChange: (value) => { setPassword(value); if (value !== '') setClearPassword(false); },
               placeholder: qnap.hasPassword ? t('qnapPasswordSavedPlaceholder') : t('qnapPasswordPlaceholder'),
               disabled,
               t,
@@ -1394,6 +1396,7 @@ window.__ModuleLoader__.load({
               disabled,
               t,
               label: t('qnapClearPassword'),
+              preserveWhitespace: true,
             })
           ),
           h('div', { className: 'dms-actions' },
@@ -1484,7 +1487,7 @@ window.__ModuleLoader__.load({
               id: 'dms-mdcx-key',
               label: t('mdcxKeyLabel'),
               value: apiKey,
-              onChange: setApiKey,
+              onChange: (value) => { setApiKey(value); if (value.trim() !== '') setClearKey(false); },
               placeholder: mdcx.hasKey ? t('mdcxKeySavedPlaceholder') : t('mdcxKeyPlaceholder'),
               disabled,
               t,

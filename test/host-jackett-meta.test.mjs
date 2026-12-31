@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import { Readable } from 'node:stream';
 import { apply } from '../index.js';
+
+const PKG_VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
 function createHost(configRef, secretsRef) {
   let handler;
@@ -101,7 +104,7 @@ test('Jackett test metadata is saved, returned in status, and summarized by the 
     },
   });
   assert.equal(saved.status, 200);
-  assert.equal(saved.body.version, '0.1.5');
+  assert.equal(saved.body.version, PKG_VERSION);
   assert.equal(saved.body.jackett.url, 'http://jackett.example:9117');
   assert.equal(saved.body.jackett.hasKey, true);
   assert.deepEqual(saved.body.jackett.selectedIndexers, ['tracker-a', 'tracker-b']);

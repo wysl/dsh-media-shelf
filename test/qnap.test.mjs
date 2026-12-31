@@ -42,7 +42,10 @@ async function startMock() {
       if (u.searchParams.get('path') === '/media') return json(200, { total: 2, datas: [{ filename: 'media_archive', isfolder: 1, filesize: '4096', owner: 'demo', mt: '2026/01/15 12:00:00', epochmt: 1768478400 }, { filename: 'note.txt', isfolder: 0, filesize: '123', owner: 'demo', mt: '2026/01/16 10:00:00', epochmt: 1768567200 }] });
       return json(200, { version: '5.5.7.5282', status: 5, success: 'true' });
     }
-    if (func === 'search_ext') return json(200, { status: 1, success: 'true', total: 1, datas: [{ filename: '/media/media_archive', isfolder: 1, filesize: '4096', owner: 'demo', mt: '2026/01/15 12:00:00', epochmt: 1768478400 }] });
+    if (func === 'search_ext') return json(200, { status: 1, success: 'true', total: 2, datas: [
+      { filename: '/media/media_archive', isfolder: 1, filesize: '4096', owner: 'demo', mt: '2026/01/15 12:00:00', epochmt: 1768478400 },
+      { filename: 'episode1.mkv', filepath: '/media/anime/frieren', isfolder: 0, filesize: '2048', owner: 'demo', mt: '2026/01/16 12:00:00', epochmt: 1768564800 },
+    ] });
     if (func === 'stat') {
       const name = u.searchParams.get('file_name');
       return json(200, { total: 1, datas: [{ filename: name, isfolder: name === 'media_archive' ? 1 : 0, exist: name === 'media_archive' || name === 'note.txt' ? 1 : 0, filesize: name === 'note.txt' ? '123' : '4096', epochmt: 1768478400 }] });
@@ -93,9 +96,11 @@ test('QNAP File Station client logs in, lists shares/directories, searches, stat
     assert.equal(listing.items[0].modified, '2026/01/15 12:00:00');
 
     const search = await client.search({ path: '/media', keyword: 'media', limit: 5 });
-    assert.equal(search.total, 1);
+    assert.equal(search.total, 2);
     assert.deepEqual(search.items[0].path, '/media/media_archive');
     assert.equal(search.items[0].isFolder, true);
+    assert.equal(search.items[1].path, '/media/anime/frieren/episode1.mkv');
+    assert.equal(search.items[1].name, 'episode1.mkv');
     assert.equal(state.calls.find((c) => c.func === 'search_ext').params.keyword, 'media');
 
     assert.equal((await client.stat({ path: '/media/note.txt' })).name, 'note.txt');

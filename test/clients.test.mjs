@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { EmbyClient } from '../lib/emby.js';
 import { JackettClient, parseTorznab, formatSize, normalizeIndexerList, normalizeSelectedIndexers } from '../lib/jackett.js';
-import { normalizeBaseUrl, ShelfError } from '../lib/http.js';
+import { normalizeBaseUrl, httpRequest, ShelfError } from '../lib/http.js';
 
 function listen(handler) {
   return new Promise((resolve) => {
@@ -71,9 +71,18 @@ test('Emby client covers search, detail, sessions, playback, refresh and library
     assert.deepEqual(await client.refresh({}), { action: 'refresh', scope: 'library' });
     const itemRefresh = await client.refresh({ itemId: 'm1', recursive: true });
     assert.equal(itemRefresh.scope, 'item');
+    assert.equal(itemRefresh.replaceAllMetadata, false);
+    assert.equal(itemRefresh.replaceAllImages, false);
     const refreshReq = seen.find((s) => s.path === '/emby/Items/m1/Refresh');
     assert.equal(refreshReq.params.MetadataRefreshMode, 'FullRefresh');
-    assert.equal(refreshReq.params.ReplaceAllMetadata, 'true');
+    assert.equal(refreshReq.params.ReplaceAllMetadata, 'false');
+    assert.equal(refreshReq.params.ReplaceAllImages, 'false');
+    const forceRefresh = await client.refresh({ itemId: 'm1', replaceAllMetadata: true, replaceAllImages: true });
+    assert.equal(forceRefresh.replaceAllMetadata, true);
+    assert.equal(forceRefresh.replaceAllImages, true);
+    const forceReq = seen.filter((s) => s.path === '/emby/Items/m1/Refresh').pop();
+    assert.equal(forceReq.params.ReplaceAllMetadata, 'true');
+    assert.equal(forceReq.params.ReplaceAllImages, 'true');
     const users = await client.getUsers();
     assert.equal(users.users[0].name, 'Leon');
     const views = await client.getViews('u1');
@@ -108,7 +117,8 @@ test('parseTorznab reads RSS items and strips proxied download links', async () 
       <item>
         <title><![CDATA[示例 & 影片 1080p]]></title>
         <guid>https://tracker.example/details/1</guid>
-        <link>https://tracker.example/details/1</link>
+        <comments>https://tracker.example/details/1</comments>
+        <link>http://127.0.0.1:9117/dl/indexer/abc/?jackett_apikey=SECRET&amp;path=1</link>
         <pubDate>Mon, 22 Dec 2026 10:00:00 +0800</pubDate>
         <size>7516192768</size>
         <enclosure url="http://127.0.0.1:9117/dl/indexer/abc/?jackett_apikey=SECRET&amp;path=1" length="7516192768" type="application/x-bittorrent"/>
@@ -119,10 +129,16 @@ test('parseTorznab reads RSS items and strips proxied download links', async () 
         <torznab:attr name="coverurl" value="https://img.example/a.jpg?x=1&amp;file=foo&amp;map=bar"/>
         <torznab:attr name="magneturl" value="magnet:?xt=urn:btih:ABCDEF"/>
       </item>
+      <item>
+        <title>Proxied Link Only</title>
+        <guid>http://127.0.0.1:9117/dl/indexer/xyz/?jackett_apikey=SECRET&amp;path=2</guid>
+        <link>http://127.0.0.1:9117/dl/indexer/xyz/?jackett_apikey=SECRET&amp;path=2</link>
+        <jackettindexer>ExampleTracker</jackettindexer>
+      </item>
     </channel>
   </rss>`;
-  const items = parseTorznab(xml, 'all');
-  assert.equal(items.length, 1);
+  const items = parseTorznab(xml, 'all', ['SECRET']);
+  assert.equal(items.length, 2);
   assert.equal(items[0].title, '示例 & 影片 1080p');
   assert.equal(items[0].seeders, 42);
   assert.equal(items[0].peers, 55);
@@ -133,13 +149,77 @@ test('parseTorznab reads RSS items and strips proxied download links', async () 
   assert.equal(items[0].coverUrl, 'https://img.example/a.jpg?x=1');
   assert.equal(items[0].magnetUri, 'magnet:?xt=urn:btih:ABCDEF');
   assert.equal(items[0].detailsUrl, 'https://tracker.example/details/1');
+  assert.equal(items[1].detailsUrl, undefined, 'proxied /dl/ or jackett_apikey links must never be returned as detailsUrl');
   assert.ok(!('downloadUrl' in items[0]));
   assert.ok(!JSON.stringify(items).includes('SECRET'));
 });
 
 test('parseTorznab reports API errors without secrets', () => {
-  assert.throws(() => parseTorznab('<error code="100" description="Invalid API key"/>'), /Jackett 返回错误（100）/);
+  assert.throws(
+    () => parseTorznab('<error code="100" description="Invalid API key my-secret-key-999"/>', 'all', ['my-secret-key-999']),
+    (error) => {
+      assert.match(error.message, /Jackett 返回错误（100）/);
+      assert.ok(!error.message.includes('my-secret-key-999'));
+      assert.ok(error.message.includes('***'));
+      return true;
+    }
+  );
   assert.throws(() => parseTorznab('<html><body>not xml</body></html>'), /不是 Torznab/);
+});
+
+test('httpRequest follows same-origin redirects and rejects cross-origin redirects', async () => {
+  const { server, url } = await listen((req, res) => {
+    if (req.url === '/same') {
+      res.writeHead(302, { location: '/target' });
+      return res.end();
+    }
+    if (req.url === '/target') {
+      res.writeHead(200, { 'content-type': 'text/plain' });
+      return res.end('reached');
+    }
+    if (req.url === '/cross') {
+      res.writeHead(302, { location: 'https://evil.example/steal' });
+      return res.end();
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  try {
+    const ok = await httpRequest(`${url}/same`, { timeoutMs: 4000 });
+    assert.equal(ok.status, 200);
+    assert.equal(await ok.text(), 'reached');
+    await assert.rejects(
+      () => httpRequest(`${url}/cross`, { timeoutMs: 4000 }),
+      (error) => error instanceof ShelfError && error.code === 'CROSS_ORIGIN_REDIRECT'
+    );
+  } finally {
+    server.close();
+  }
+});
+
+test('JackettClient.searchMany bounds concurrency and preserves order', async () => {
+  let inFlight = 0;
+  let peak = 0;
+  const { server, url } = await listen((req, res) => {
+    const u = new URL(req.url, 'http://localhost');
+    const indexer = u.pathname.split('/')[4];
+    inFlight += 1;
+    if (inFlight > peak) peak = inFlight;
+    setTimeout(() => {
+      inFlight -= 1;
+      res.writeHead(200, { 'content-type': 'application/rss+xml' });
+      res.end(`<?xml version="1.0"?><rss><channel><item><title>Hit ${indexer}</title><jackettindexer>${indexer}</jackettindexer></item></channel></rss>`);
+    }, 25);
+  });
+  try {
+    const client = new JackettClient({ baseUrl: url, apiKey: 'jk-key', timeoutMs: 4000 });
+    const indexers = ['idx-1', 'idx-2', 'idx-3', 'idx-4', 'idx-5', 'idx-6', 'idx-7', 'idx-8'];
+    const result = await client.searchMany({ query: 'test', indexers, concurrency: 3 });
+    assert.ok(peak <= 3, `expected peak concurrency <= 3, got ${peak}`);
+    assert.deepEqual(result.items.map((item) => item.title), indexers.map((id) => `Hit ${id}`));
+  } finally {
+    server.close();
+  }
 });
 
 test('formatSize and normalizeIndexerList', () => {

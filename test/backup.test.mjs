@@ -217,6 +217,9 @@ test('missing, mismatched or inconsistent backup is rejected before any write', 
   const nonStringSecret = structuredClone(backup);
   nonStringSecret.secrets.qbittorrent = 123;
   cases.push(['non-string secret', nonStringSecret]);
+  const untrimmedApiKey = structuredClone(backup);
+  untrimmedApiKey.secrets.emby = ' emby-key ';
+  cases.push(['untrimmed API key secret', untrimmedApiKey]);
 
   for (const [label, badBackup] of cases) {
     const configRef = { current: { embyUrl: 'http://keep.example:8096', qbUsername: 'keep' } };

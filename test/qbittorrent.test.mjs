@@ -116,6 +116,7 @@ test('QbittorrentClient lists torrents and performs add/pause/resume/delete acti
     assert.equal(state.add.savepath, '/share/CACHEDEV1_DATA/media/movies');
     assert.equal(state.add.category, 'movies');
     assert.equal(state.add.paused, 'true');
+    assert.equal(state.add.stopped, 'true');
 
     const hashA = 'A'.repeat(40);
     const hashB = 'b'.repeat(40);
@@ -130,6 +131,36 @@ test('QbittorrentClient lists torrents and performs add/pause/resume/delete acti
     assert.equal(state.loginCount, 5);
     assert.equal(state.logoutCount, 5);
     assert.equal(state.seen.filter((entry) => entry.path === '/api/v2/auth/login').length, 5);
+  } finally {
+    server.close();
+  }
+});
+
+test('QbittorrentClient falls back to v5.0+ /stop and /start when /pause and /resume return 404', async () => {
+  const actions = [];
+  const server = http.createServer(async (req, res) => {
+    const u = new URL(req.url, 'http://localhost');
+    const body = await readBody(req);
+    const send = (status, text, headers = {}) => { res.writeHead(status, headers); res.end(text); };
+    if (u.pathname === '/api/v2/auth/login') return send(200, 'Ok.', { 'set-cookie': `SID=${SESSION}; Path=/` });
+    if (u.pathname === '/api/v2/auth/logout') return send(200, '');
+    if (u.pathname === '/api/v2/torrents/stop' || u.pathname === '/api/v2/torrents/start') {
+      actions.push({ path: u.pathname, form: Object.fromEntries(new URLSearchParams(body)) });
+      return send(200, '');
+    }
+    return send(404, 'Not Found');
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const client = new QbittorrentClient({ baseUrl: url, username: 'demo', password: GOOD_PASSWORD, timeoutMs: 4000 });
+    const hash = 'c'.repeat(40);
+    await client.pauseTorrents({ hashes: hash });
+    await client.resumeTorrents({ hashes: 'all' });
+    assert.deepEqual(actions, [
+      { path: '/api/v2/torrents/stop', form: { hashes: hash } },
+      { path: '/api/v2/torrents/start', form: { hashes: 'all' } },
+    ]);
   } finally {
     server.close();
   }

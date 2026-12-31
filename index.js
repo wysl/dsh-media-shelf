@@ -1,7 +1,8 @@
 /**
  * dsh-media-shelf — Host half.
- * Connects Emby, Jackett, qBittorrent and QNAP File Station to DSH: visual configuration API + agent tools.
+ * Connects Jackett, qBittorrent, Emby, QNAP File Station and MDCx to DSH: visual configuration API + agent tools.
  */
+import { readFileSync } from 'node:fs';
 import { ShelfError, normalizeBaseUrl } from './lib/http.js';
 import { EmbyClient } from './lib/emby.js';
 import {
@@ -27,7 +28,7 @@ import {
 
 export const name = '@wysl/dsh-media-shelf';
 
-const VERSION = '0.1.5';
+const VERSION = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version;
 const API_PREFIX = '/plugins/dsh-media-shelf/api';
 const SECRET_SCOPE = 'dsh-media-shelf';
 const EMBY_TIMEOUT_MS = 15000;
@@ -279,6 +280,38 @@ export function apply(ctx, config) {
     }
   }
 
+  /**
+   * Atomically update one service's secret (optional) and non-secret settings.
+   * If saving settings fails, roll back any credential write/deletion.
+   */
+  async function saveServiceConfig({ service, newSecret = '', clearSecretFlag = false, settingsPatch, preserveWhitespace = false }) {
+    const willWrite = newSecret !== '';
+    const willClear = !willWrite && clearSecretFlag === true;
+    const secretChanged = willWrite || willClear;
+    let previousSecret = '';
+    if (secretChanged) {
+      previousSecret = await readSecretRecord(service);
+      if (willWrite) await setSecret(service, newSecret);
+      else await clearSecret(service);
+    }
+    try {
+      await saveSettings(settingsPatch);
+    } catch (error) {
+      if (secretChanged) {
+        try {
+          if (previousSecret === '') await clearSecret(service);
+          else await setSecret(service, previousSecret);
+        } catch {
+          // Best-effort rollback; surface the original settings save error.
+        }
+      }
+      throw error;
+    }
+    const current = await buildStatus();
+    const hasSecret = willWrite || (!willClear && (await getSecret(service, { preserveWhitespace })) !== '');
+    return { current, hasSecret };
+  }
+
   function statusFrom(sourceConfig, hasSecret) {
     const embyUrl = readString(sourceConfig, 'embyUrl');
     const jackettUrl = readString(sourceConfig, 'jackettUrl');
@@ -490,13 +523,14 @@ export function apply(ctx, config) {
       const body = await readJsonBody(req);
       const url = normalizeBaseUrl(body.url);
       const newKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
-      if (newKey) await setSecret('emby', newKey);
-      else if (body.clearKey === true) await clearSecret('emby');
-      await saveSettings({ embyUrl: url });
       // Saving recomposes the plugin; answer from the just-saved values so the
       // caller does not observe the retired instance's stale config snapshot.
-      const current = await buildStatus();
-      const hasKey = newKey !== '' || (body.clearKey !== true && current.emby.hasKey);
+      const { current, hasSecret: hasKey } = await saveServiceConfig({
+        service: 'emby',
+        newSecret: newKey,
+        clearSecretFlag: body.clearKey === true,
+        settingsPatch: { embyUrl: url },
+      });
       return sendJson(res, 200, {
         ok: true,
         version: VERSION,
@@ -545,16 +579,17 @@ export function apply(ctx, config) {
         : readSavedIndexerMetadata(config);
       const indexerMeta = incomingMeta.filter((entry) => indexers.includes(entry.id));
       const newKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
-      if (newKey) await setSecret('jackett', newKey);
-      else if (body.clearKey === true) await clearSecret('jackett');
-      await saveSettings({
-        jackettUrl: url,
-        jackettIndexers: indexers,
-        jackettSelectedIndexers: selectedIndexers,
-        jackettIndexerMeta: indexerMeta,
+      const { current, hasSecret: hasKey } = await saveServiceConfig({
+        service: 'jackett',
+        newSecret: newKey,
+        clearSecretFlag: body.clearKey === true,
+        settingsPatch: {
+          jackettUrl: url,
+          jackettIndexers: indexers,
+          jackettSelectedIndexers: selectedIndexers,
+          jackettIndexerMeta: indexerMeta,
+        },
       });
-      const current = await buildStatus();
-      const hasKey = newKey !== '' || (body.clearKey !== true && current.jackett.hasKey);
       return sendJson(res, 200, {
         ok: true,
         version: VERSION,
@@ -594,19 +629,20 @@ export function apply(ctx, config) {
       const username = typeof body.username === 'string' ? body.username.trim() : '';
       if (!username) throw new ShelfError('请填写 qBittorrent 用户名', 'QB_NO_USERNAME', 400);
       const newPassword = typeof body.password === 'string' ? body.password : '';
-      if (newPassword) await setSecret('qbittorrent', newPassword);
-      else if (body.clearPassword === true) await clearSecret('qbittorrent');
       const info = sanitizeQbInfo(body.serverInfo);
-      const previousHasPassword = (await getSecret('qbittorrent', { preserveWhitespace: true })) !== '';
-      await saveSettings({
-        qbUrl: url,
-        qbUsername: username,
-        qbVersion: info.version || '',
-        qbWebapiVersion: info.webapiVersion || '',
-        qbDefaultSavePath: info.defaultSavePath || '',
+      const { current, hasSecret: hasPassword } = await saveServiceConfig({
+        service: 'qbittorrent',
+        newSecret: newPassword,
+        clearSecretFlag: body.clearPassword === true,
+        preserveWhitespace: true,
+        settingsPatch: {
+          qbUrl: url,
+          qbUsername: username,
+          qbVersion: info.version || '',
+          qbWebapiVersion: info.webapiVersion || '',
+          qbDefaultSavePath: info.defaultSavePath || '',
+        },
       });
-      const current = await buildStatus();
-      const hasPassword = newPassword !== '' || (body.clearPassword !== true && (previousHasPassword || current.qbittorrent.hasPassword));
       return sendJson(res, 200, {
         ok: true,
         version: VERSION,
@@ -646,12 +682,13 @@ export function apply(ctx, config) {
       const username = typeof body.username === 'string' ? body.username.trim() : '';
       if (!username) throw new ShelfError('请填写 QNAP 用户名', 'QNAP_NO_USERNAME', 400);
       const newPassword = typeof body.password === 'string' ? body.password : '';
-      if (newPassword) await setSecret('qnap', newPassword);
-      else if (body.clearPassword === true) await clearSecret('qnap');
-      const previousHasPassword = (await getSecret('qnap', { preserveWhitespace: true })) !== '';
-      await saveSettings({ qnapUrl: url, qnapUsername: username });
-      const current = await buildStatus();
-      const hasPassword = newPassword !== '' || (body.clearPassword !== true && (previousHasPassword || current.qnap.hasPassword));
+      const { current, hasSecret: hasPassword } = await saveServiceConfig({
+        service: 'qnap',
+        newSecret: newPassword,
+        clearSecretFlag: body.clearPassword === true,
+        preserveWhitespace: true,
+        settingsPatch: { qnapUrl: url, qnapUsername: username },
+      });
       return sendJson(res, 200, {
         ok: true,
         version: VERSION,
@@ -684,11 +721,12 @@ export function apply(ctx, config) {
       const body = await readJsonBody(req);
       const url = normalizeBaseUrl(body.url);
       const newKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
-      if (newKey) await setSecret('mdcx', newKey);
-      else if (body.clearKey === true) await clearSecret('mdcx');
-      await saveSettings({ mdcxUrl: url });
-      const current = await buildStatus();
-      const hasKey = newKey !== '' || (body.clearKey !== true && current.mdcx.hasKey);
+      const { current, hasSecret: hasKey } = await saveServiceConfig({
+        service: 'mdcx',
+        newSecret: newKey,
+        clearSecretFlag: body.clearKey === true,
+        settingsPatch: { mdcxUrl: url },
+      });
       return sendJson(res, 200, {
         ok: true,
         version: VERSION,
@@ -790,7 +828,7 @@ export function apply(ctx, config) {
       'item=读取项目详情（需要 itemId）；',
       'sessions=查看活跃会话与当前播放（可选 sessionId，传则只返回该会话）；',
       'pause/unpause/stop/next/previous/seek=远程控制播放（需要 sessionId；seek 另需 positionTicks，单位 100ns，1 秒=10000000）；',
-      'refresh=刷新整个媒体库或指定项目（可选 itemId、recursive 默认 true）；',
+      'refresh=刷新整个媒体库或指定项目（可选 itemId、recursive 默认 true；单项目刷新可选 replaceAllMetadata/replaceAllImages，默认 false 避免覆盖已有 NFO 与海报）；',
       'users=列出 Emby 用户；',
       'views=列出用户媒体库视图（需要 userId）；',
       'items=列出用户某视图下的项目（需要 userId，可选 parentId、itemTypes、recursive、limit、searchTerm）；',
@@ -813,6 +851,8 @@ export function apply(ctx, config) {
         itemTypes: { type: 'string', description: '媒体类型过滤，search 默认 Movie,Series；items 默认 Movie。可传逗号分隔值，如 Movie,Series,Episode。' },
         limit: { type: 'integer', description: '返回数量上限（search 默认 20、最大 100；items 默认 50、最大 200）。' },
         recursive: { type: 'boolean', description: '是否递归（refresh/items 使用，默认 true）。' },
+        replaceAllMetadata: { type: 'boolean', description: 'refresh 指定 itemId 时是否覆盖全部已有元数据，默认 false。' },
+        replaceAllImages: { type: 'boolean', description: 'refresh 指定 itemId 时是否覆盖全部已有图片/海报，默认 false。' },
         userId: { type: 'string', description: 'views/items 必填；seasons/episodes 可选。可通过 users 操作获取。' },
         parentId: { type: 'string', description: 'items 的父级视图/文件夹 ID（通常来自 views）。' },
         searchTerm: { type: 'string', description: 'items 的可选搜索关键词。' },
@@ -859,7 +899,12 @@ export function apply(ctx, config) {
         }
         if (action === 'refresh') {
           const client = await embyFromConfig();
-          return client.refresh({ itemId: optionalString(args.itemId), recursive: args.recursive !== false }, signal);
+          return client.refresh({
+            itemId: optionalString(args.itemId),
+            recursive: args.recursive !== false,
+            replaceAllMetadata: args.replaceAllMetadata === true,
+            replaceAllImages: args.replaceAllImages === true,
+          }, signal);
         }
         if (action === 'users') {
           const client = await embyFromConfig();
